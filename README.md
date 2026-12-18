@@ -1,0 +1,88 @@
+# ScopeLab
+
+ScopeLab turns the DSO201 (DSO Nano v1) pocket oscilloscope into an
+instrument that AI agents and scripts can use over USB. Version 0.4.0 adds a
+read-only USB capture protocol, recovery diagnostics and remote control of the
+oscilloscope settings with verified read-back to the firmware, plus a host
+CLI, a local MCP server for any MCP client and an optional OAuth gateway for
+remote access. Everything runs locally: no server, cloud service or cloud LLM
+is required.
+
+## Quick start (Linux)
+
+```sh
+./scopelab check     # what is installed and what is missing
+./scopelab build     # download the public sources, build and verify the firmware
+./scopelab flash     # back up the oscilloscope, then flash ScopeLab 0.4.0
+./scopelab info      # show the firmware running on the oscilloscope
+./scopelab mcp       # MCP client configuration for this checkout
+```
+
+Read `docs/SAFETY.md` first. `docs/INSTALL.md` explains each step,
+`docs/FLASHING.md` covers DFU mode, backup and restore, `docs/LOCAL_MCP.md`
+connects agents.
+
+## Why the firmware is built, not downloaded
+
+The firmware is based on the BenF v3 firmware (LGPL-2.1-or-later) from the
+public [dso-firmware](https://gitlab.com/dsonano/dso-firmware) repository. That
+source tree also contains STMicroelectronics library files that carry no
+explicit license. ScopeLab does not redistribute those files, their text, or
+firmware binaries that contain them. Instead `./scopelab build` downloads the
+pinned upstream commit from its public location, checks every file by SHA256,
+applies the ScopeLab changes from `firmware/`, builds, and confirms the result
+is byte-identical to the firmware accepted on the device. See
+`firmware/README.md` and `THIRD_PARTY.md`.
+
+## What is confirmed on the device
+
+Physical acceptance of firmware 0.4.0 on one DSO201 on 18 December 2026
+(`RELEASE_NOTES.md` records the results) gave 11 PASS and 3 FAIL out of
+the acceptance steps. PASS: open input on 19 ranges, USB disconnect/connect
+with device restart, generator signal/timing, reference captures with
+`check_gaps`, duty cycle at four frequencies, 500 switches of 20/50 us/Div with
+zero deviations, operating modes, HOLD and read-back, rejected settings, all 22
+time bases, and settings restore. FAIL: volts (step 8), trigger (step 7) and
+the 60-minute endurance run (step 11). All ADC/DMA fault counters, capture
+stalls and recovery episodes stayed at 0 during the tested steps. The FAIL
+steps remain FAIL; see `RELEASE_NOTES.md` for details.
+
+## Limitations
+
+- Voltages are uncalibrated estimates. On x1 0.5 and 1 V/Div they were accurate
+  in acceptance; on x1 2-10 V/Div and x10 20-100 V/Div the reading is about
+  0.3-0.6 V high and the amplitude about 5% high, and x1 2-10 V/Div shows a
+  2-3 V edge overshoot. Trigger level near the signal peak can fire on that
+  overshoot.
+- 11 sensitive ranges were not measured with a 5 V signal (`NOT_MEASURED`) and
+  must not be given 5 V. The x10 setting does not attenuate; check
+  `input_window_v` before choosing a range. See `docs/SAFETY.md`.
+- Sample continuity is not proven, even though no losses were found in the
+  checks; the CPU clock check is not a proof of continuity.
+- The MCP capture store holds up to 2000 captures, then refuses new ones with
+  `STORE_FULL`; `tools/archive_captures.sh` moves old captures aside without
+  deleting them.
+- FIT, cursors, SD card, calibration and flash writing over USB are not
+  available.
+- Power on, reboot and flash only with the probe disconnected from any signal.
+  The battery of the tested unit is faulty; an interrupted write can leave APP
+  incomplete (use `restore` from a backup).
+
+## Documents
+
+- `docs/SAFETY.md` — analog input windows, x10, unmeasured ranges, probe rule.
+- `docs/INSTALL.md` — requirements, compiler, udev rule, host CLI, MCP server.
+- `docs/FLASHING.md` — DFU mode, backup, flash, restore, returning to the
+  previous firmware.
+- `docs/LOCAL_MCP.md` — local MCP over stdio for Claude Code, OpenCode and
+  other clients, `--control`, local models, capture archive.
+- `RELEASE_NOTES.md` — 0.4.0 features, physical acceptance, limitations.
+- `docs/USB_CAPTURE_PROTOCOL.md` — USB capture and settings protocol.
+- `firmware/README.md` — how the firmware changes are stored and applied.
+- `THIRD_PARTY.md` — upstream components and their licenses.
+- `host/README.md`, `host/mcp-server/README.md`, `host/mcp-gateway/README.md`.
+
+## License
+
+ScopeLab is distributed under the GNU Lesser General Public License version
+2.1 or later (`COPYING`), the license of the BenF v3 firmware it modifies.

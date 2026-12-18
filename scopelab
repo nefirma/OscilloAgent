@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# ScopeLab: one entry point for checking, building, flashing and connecting.
+# Copyright (C) 2026 ScopeLab. Distributed under the terms in COPYING.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+DFU=build/ScopeLab-0.4.0-APP.dfu
+
+need() { command -v "$1" >/dev/null 2>&1; }
+
+check() {
+    local missing=0 gcc=arm-none-eabi-gcc
+    [ -n "${SCOPELAB_TOOLCHAIN:-}" ] && gcc="$SCOPELAB_TOOLCHAIN/bin/arm-none-eabi-gcc"
+    for t in python3 make dfu-util; do
+        if need "$t"; then echo "OK      $t"; else echo "MISSING $t"; missing=1; fi
+    done
+    if [ -x "$gcc" ] || need "$gcc"; then echo "OK      $("$gcc" --version | head -1)"
+    else echo "MISSING arm-none-eabi-gcc (see docs/INSTALL.md, Firmware build)"; missing=1; fi
+    if [ -e /etc/udev/rules.d/70-scopelab.rules ]; then echo "OK      udev rule"
+    else echo "MISSING udev rule: sudo cp host/70-scopelab.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules"; fi
+    return $missing
+}
+
+case "${1:-help}" in
+    check) check ;;
+    build) shift; exec python3 tools/build_firmware.py "$@" ;;
+    backup) exec python3 tools/scopelab_flash.py backup ;;
+    flash)
+        python3 tools/build_firmware.py --check-dfu "$DFU" || {
+            echo "Run ./scopelab build first; only the accepted 0.4.0 build is flashed by this command."; exit 1; }
+        exec python3 tools/scopelab_flash.py flash "$DFU" ;;
+    restore) shift; exec python3 tools/scopelab_flash.py restore "$@" ;;
+    info) exec python3 host/scopelab.py info ;;
+    mcp)
+        cat <<J
+{
+  "mcpServers": {
+    "scopelab": {
+      "command": "uv",
+      "args": ["run", "--directory", "$PWD/host/mcp-server", "scopelab_mcp.py"]
+    }
+  }
+}
+J
+        ;;
+    *)
+        cat <<H
+usage: ./scopelab COMMAND
+  check            check that the required programs are installed
+  build            download the public sources, apply ScopeLab, build and verify
+  backup           back up the whole oscilloscope flash (device in DFU mode)
+  flash            back up, then flash the verified 0.4.0 build (device in DFU mode)
+  restore DIR      restore the application from a backup made by backup or flash
+  info             show the firmware running on the connected oscilloscope
+  mcp              print an MCP client configuration for this checkout
+H
+        ;;
+esac

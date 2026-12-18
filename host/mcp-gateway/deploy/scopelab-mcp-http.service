@@ -1,0 +1,14 @@
+[Unit]
+Description=ScopeLab oscilloscope MCP HTTP server (loopback)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/scopelab/host/mcp-server
+ExecStart=%h/scopelab/host/mcp-server/.venv/bin/python %h/scopelab/host/mcp-server/scopelab_mcp.py --transport http --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,3 @@
+# ~scopelab-tunnel/.ssh/authorized_keys on example.org
+# Add permitlisten="127.0.0.1:<vps-control-port>" only when control mode is enabled.
+restrict,port-forwarding,permitlisten="127.0.0.1:<vps-tunnel-port>",permitlisten="127.0.0.1:<vps-control-port>",permitopen="127.0.0.1:1",command="/usr/sbin/nologin" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleReplaceWithTheLaptopPublicKey scopelab-tunnel@laptop

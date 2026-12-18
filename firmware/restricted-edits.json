@@ -1,0 +1,307 @@
+{
+ "DS0201_APP/project/gcc/startup_stm32f10x_md.s": {
+  "sha256_before": "b9ae7711ade17592788742db2ffe1746c834ac5419330c4e3f298103687d722e",
+  "sha256_after": "45cd7f5e063c80ff0c4050ebbbcfaf3f8dfc858b1bbc343c76a8338e5d3ad06a",
+  "hunks": [
+   {
+    "line": 62,
+    "delete": 0,
+    "insert": [
+     "/* ScopeLab P0.1: this is called by LIB as a function, on the LIB stack.\r\n",
+     "   Keep interrupts masked until main() has switched the vector table. */\r\n",
+     "\tpush\t{r4, lr}\r\n",
+     "\tmrs\tr4, PRIMASK\r\n",
+     "\tcpsid\ti\r\n"
+    ]
+   },
+   {
+    "line": 94,
+    "delete": 1,
+    "insert": [
+     "/* main() returns only if LIB is incompatible: go back to LIB with the\r\n",
+     "   interrupt mask found on entry. */\r\n",
+     "\tmsr\tPRIMASK, r4\r\n",
+     "\tpop\t{r4, pc}\r\n"
+    ]
+   }
+  ]
+ },
+ "DS0201_APP/project/gcc/stm32f10x_flash_offset.ld": {
+  "sha256_before": "9513bf19b0f6bd6274196642436b6cbd814f09a68d8dcbc0976fe230c2b3f0e4",
+  "sha256_after": "a26b833a8aeccecb3fdbc9e4f034b5d57b93d7449307807457ef5c1a9bd35e8a",
+  "hunks": [
+   {
+    "line": 41,
+    "delete": 2,
+    "insert": [
+     "  RAM (xrw) : ORIGIN = 0x20001000, LENGTH = 20K-0x1000\r\n",
+     "  FLASH (rx) : ORIGIN = 0x800C000, LENGTH = 0x1F000-0xC000\r\n"
+    ]
+   },
+   {
+    "line": 256,
+    "delete": 0,
+    "insert": [
+     "/* ScopeLab P0.1: memory safety checks */\r\n",
+     "ASSERT(ORIGIN(RAM) == 0x20001000 && _estack == 0x20005000, \"APP RAM must be [0x20001000, 0x20005000)\")\r\n",
+     "ASSERT(_sdata >= 0x20001000 && _ebss <= _estack, \"APP data is outside the APP RAM\")\r\n",
+     "ASSERT((_estack & 7) == 0, \"APP RAM end is not 8-byte aligned\")\r\n",
+     "ASSERT(ADDR(.isr_vector) == 0x0800C000, \"APP vector table is misplaced\")\r\n",
+     "ASSERT(LOADADDR(.data) == _sidata, \"APP .data load address does not match _sidata\")\r\n",
+     "ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x0801F000, \"APP image exceeds [0x0800C000, 0x0801F000)\")\r\n"
+    ]
+   }
+  ]
+ },
+ "DS0201_LIB/include/usb_prop.h": {
+  "sha256_before": "ade3b17fb141b994fe9cbd38a8fea77c8370c8fb63ea7dc4fac77f518027f3b9",
+  "sha256_after": "5edca0847d9aae768a06dcda64f06e118007a92cab74503825d00519ad2cdac9",
+  "hunks": [
+   {
+    "line": 21,
+    "delete": 0,
+    "insert": [
+     "#include \"Interface.h\"\r\n",
+     "\r\n"
+    ]
+   },
+   {
+    "line": 54,
+    "delete": 0,
+    "insert": [
+     "void USB_Set_Vendor(USB_Vendor_Handler handler);\r\n"
+    ]
+   }
+  ]
+ },
+ "DS0201_LIB/project/gcc/startup_stm32f10x_md.s": {
+  "sha256_before": "b9ae7711ade17592788742db2ffe1746c834ac5419330c4e3f298103687d722e",
+  "sha256_after": "b1859a02b0cbfd061c4762c1301664825ef59a03a837a514c35298f440a1831e",
+  "hunks": [
+   {
+    "line": 62,
+    "delete": 0,
+    "insert": [
+     "/* ScopeLab P0.1: do not rely on the state left by the bootloader.\r\n",
+     "   Mask interrupts, select the main stack, privileged Thread mode, and load\r\n",
+     "   MSP before the first use of the stack. */\r\n",
+     "\tcpsid\ti\r\n",
+     "\tmovs\tr0, #0\r\n",
+     "\tmsr\tBASEPRI, r0\r\n",
+     "\tmsr\tFAULTMASK, r0\r\n",
+     "\tldr\tr0, =_estack\r\n",
+     "\tmsr\tMSP, r0\r\n",
+     "\tisb\r\n",
+     "\tmovs\tr0, #0\r\n",
+     "\tmsr\tCONTROL, r0\r\n",
+     "\tisb\r\n",
+     "/* ScopeLab P0.1.1: NVIC_DeInit() covers external interrupts only. Stop an\r\n",
+     "   inherited SysTick, then drop pending SysTick and PendSV exceptions.\r\n",
+     "   r0 is still 0. */\r\n",
+     "\tldr\tr1, =0xE000E010\r\n",
+     "\tstr\tr0, [r1]\r\n",
+     "\tldr\tr1, =0xE000ED04\r\n",
+     "\tldr\tr0, =0x0A000000\r\n",
+     "\tstr\tr0, [r1]\r\n",
+     "\tdsb\r\n",
+     "\tisb\r\n"
+    ]
+   },
+   {
+    "line": 93,
+    "delete": 0,
+    "insert": [
+     "/* Fill the unused stack for high-water measurement. Nothing has been pushed\r\n",
+     "   yet, so SP is still the top of the stack: only free memory is written.\r\n",
+     "   The lowest 16 bytes hold the guard signature. */\r\n",
+     "\tldr\tr0, =_susrstack\r\n",
+     "\tldr\tr1, =0x51AC6A2D\r\n",
+     "\tstr\tr1, [r0], #4\r\n",
+     "\tstr\tr1, [r0], #4\r\n",
+     "\tstr\tr1, [r0], #4\r\n",
+     "\tstr\tr1, [r0], #4\r\n",
+     "\tldr\tr1, =0xA5A5A5A5\r\n",
+     "\tmov\tr2, sp\r\n",
+     "PaintStack:\r\n",
+     "\tcmp\tr0, r2\r\n",
+     "\tbcs\tPaintDone\r\n",
+     "\tstr\tr1, [r0], #4\r\n",
+     "\tb\tPaintStack\r\n",
+     "PaintDone:\r\n"
+    ]
+   },
+   {
+    "line": 94,
+    "delete": 1,
+    "insert": [
+     "/* main() does not return; stop here if it ever does. */\r\n",
+     "LibStopped:\r\n",
+     "\tb\tLibStopped\r\n"
+    ]
+   }
+  ]
+ },
+ "DS0201_LIB/project/gcc/stm32f10x_flash_offset.ld": {
+  "sha256_before": "dde392cf0beb76115a12c113f121abd60d8925bd9534f8d3b796e1eabf2a3c81",
+  "sha256_after": "b16ce48953c7853bf4c3a46719ea62ca4a357d870a695abd8a2e54025cb3531a",
+  "hunks": [
+   {
+    "line": 28,
+    "delete": 1,
+    "insert": [
+     "_Minimum_Stack_Size = 0x800 ;\r\n"
+    ]
+   },
+   {
+    "line": 41,
+    "delete": 1,
+    "insert": [
+     "  RAM (xrw) : ORIGIN = 0x20000000, LENGTH = 0x1000\r\n"
+    ]
+   },
+   {
+    "line": 152,
+    "delete": 1,
+    "insert": [
+     "\t    . = ALIGN(8);\r\n"
+    ]
+   },
+   {
+    "line": 255,
+    "delete": 0,
+    "insert": [
+     "/* ScopeLab P0.1: memory safety checks */\r\n",
+     "ASSERT(ORIGIN(RAM) == 0x20000000 && _estack == 0x20001000, \"LIB RAM must be [0x20000000, 0x20001000)\")\r\n",
+     "ASSERT((_estack & 7) == 0 && (_susrstack & 7) == 0, \"LIB stack is not 8-byte aligned\")\r\n",
+     "ASSERT(_susrstack >= _ebss, \"LIB stack overlaps .bss\")\r\n",
+     "ASSERT(_estack - _susrstack >= 0x800, \"LIB stack is smaller than 2048 bytes\")\r\n",
+     "ASSERT(ADDR(.isr_vector) == 0x08004000, \"LIB vector table is misplaced\")\r\n",
+     "ASSERT(LOADADDR(.data) == _sidata, \"LIB .data load address does not match _sidata\")\r\n",
+     "ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x0800C000, \"LIB image exceeds [0x08004000, 0x0800C000)\")\r\n"
+    ]
+   }
+  ]
+ },
+ "DS0201_LIB/source/stm32f10x_vector.c": {
+  "sha256_before": "aa3738c95049a1136fb65a5b9c6f3429e515db730c3bff110a00e82c0685e10a",
+  "sha256_after": "76d7fc61f9e24e29d0d14f08e6876239cef7a44126fcfbb3f8f3bb0743bfe253",
+  "hunks": [
+   {
+    "line": 59,
+    "delete": 0,
+    "insert": [
+     "extern unsigned long _susrstack[];\r\n"
+    ]
+   },
+   {
+    "line": 71,
+    "delete": 0,
+    "insert": [
+     "#if defined(__IAR_SYSTEMS_ICC__)\r\n"
+    ]
+   },
+   {
+    "line": 72,
+    "delete": 0,
+    "insert": [
+     "#else\r\n",
+     "  (intfunc)&LIB_Offsets, { .__ptr = &_susrstack }, 0, 0, /* Reserved: interface, stack guard */\r\n",
+     "#endif\r\n"
+    ]
+   }
+  ]
+ },
+ "DS0201_LIB/source/usb_prop.c": {
+  "sha256_before": "264b13e5a41e641ba97766c1d64b885087ce403f67dbccc1cfd9125d9b2c0a51",
+  "sha256_after": "8ce00f61293ba7f18121801daee4436b1c3cfacc6753b7ed844a1d68713d588c",
+  "hunks": [
+   {
+    "line": 32,
+    "delete": 0,
+    "insert": [
+     "\r\n",
+     "static USB_Vendor_Handler Vendor_Handler = 0;\r\n",
+     "static const unsigned char *Vendor_Data = 0;\r\n",
+     "static unsigned short Vendor_Length = 0;\r\n"
+    ]
+   },
+   {
+    "line": 94,
+    "delete": 0,
+    "insert": [
+     "static u8 *Get_Vendor_Data(u16 Length);\r\n"
+    ]
+   },
+   {
+    "line": 242,
+    "delete": 0,
+    "insert": [
+     "  u16   value, index, length, ret;\r\n",
+     "  const unsigned char *data;\r\n"
+    ]
+   },
+   {
+    "line": 244,
+    "delete": 1,
+    "insert": [
+     "  if ((pInformation->USBbmRequestType & 0x60) == 0x40)\r\n",
+     "  {\r\n",
+     "    if ((pInformation->USBbmRequestType != 0xC0) || (Vendor_Handler == 0))\r\n",
+     "      return USB_UNSUPPORT;\r\n",
+     "\r\n",
+     "    value = (u16)(((u16)pInformation->USBwValue1 << 8) | pInformation->USBwValue0);\r\n",
+     "    index = (u16)(((u16)pInformation->USBwIndex1 << 8) | pInformation->USBwIndex0);\r\n",
+     "    length = pInformation->USBwLength;\r\n",
+     "    data = 0;\r\n",
+     "    ret = (*Vendor_Handler)(RequestNo, value, index, length, &data);\r\n",
+     "    if ((ret == 0) || (ret != length) || (data == 0))\r\n",
+     "      return USB_UNSUPPORT;\r\n",
+     "\r\n",
+     "    Vendor_Data = data;\r\n",
+     "    Vendor_Length = ret;\r\n",
+     "    CopyRoutine = Get_Vendor_Data;\r\n",
+     "  }\r\n",
+     "  else if ((Type_Recipient == (CLASS_REQUEST | INTERFACE_RECIPIENT))\r\n"
+    ]
+   },
+   {
+    "line": 374,
+    "delete": 0,
+    "insert": [
+     "/*******************************************************************************\r\n",
+     "* Function Name  : Get_Vendor_Data\r\n",
+     "* Description    : Serve data supplied by the registered vendor handler.\r\n",
+     "* Input          : Length.\r\n",
+     "* Output         : None.\r\n",
+     "* Return         : Data pointer or 0.\r\n",
+     "*******************************************************************************/\r\n",
+     "static u8 *Get_Vendor_Data(u16 Length)\r\n",
+     "{\r\n",
+     "  if (Length == 0)\r\n",
+     "  {\r\n",
+     "    pInformation->Ctrl_Info.Usb_wLength = Vendor_Length;\r\n",
+     "    return 0;\r\n",
+     "  }\r\n",
+     "  return (u8 *)(Vendor_Data + pInformation->Ctrl_Info.Usb_wOffset);\r\n",
+     "}\r\n",
+     "\r\n",
+     "/*******************************************************************************\r\n",
+     "* Function Name  : USB_Set_Vendor\r\n",
+     "* Description    : Register the APP vendor request handler.\r\n",
+     "* Input          : Handler pointer or 0.\r\n",
+     "* Output         : None.\r\n",
+     "* Return         : None.\r\n",
+     "*******************************************************************************/\r\n",
+     "void USB_Set_Vendor(USB_Vendor_Handler handler)\r\n",
+     "{\r\n",
+     "  if ((handler == 0) || IFACE_FUNC_VALID(handler, APP_VECTORS, APP_FLASH_END))\r\n",
+     "    Vendor_Handler = handler;\r\n",
+     "  else\r\n",
+     "    Vendor_Handler = 0;\r\n",
+     "}\r\n",
+     "\r\n"
+    ]
+   }
+  ]
+ }
+}
