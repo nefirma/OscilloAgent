@@ -8,13 +8,17 @@ usage:
 
 Only the LIB and APP regions 0x08004000..0x0801F000 are ever written (APP and
 LIB of different versions do not work together). The bootloader and the
-settings region are never written. No mass erase, unprotect or force
+settings region are never written. flash writes only the verified ScopeLab
+0.4.0 LIB+APP image. Before any write the tool requires exactly one DFU
+device, the DSO201 flash layout and a known bootloader, and saves a verified
+backup of the current flash. No mass erase, unprotect or force
 option is used. The exit code of dfu-util is not evidence: only a read-back
 comparison decides the result.
 """
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -26,6 +30,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from make_dfu import build as build_dfu  # noqa: E402
+from build_firmware import ACCEPTED, FLASH_DFU  # noqa: E402
+
+# The only images flash accepts: SHA256 of the verified LIB+APP DFU.
+ALLOWED_IMAGES = {ACCEPTED[FLASH_DFU]: "ScopeLab 0.4.0 LIB+APP"}
+# DfuSe layout of the DSO201 bootloader (alt 0): 12 read-only and 116
+# writable 1 KiB pages from 0x08000000.
+FLASH_LAYOUT = "@Internal Flash  /0x08000000/12*001Ka,116*001Kg"
+# SHA256 of the first 12 KiB (bootloader) of the DSO201 on which ScopeLab
+# 0.4.0 was accepted. Other bootloaders are refused: not tested.
+KNOWN_BOOTLOADERS = {
+    "bf16d9950e7cf24d0c5b5cbca3e2e0fa5aac7eb579acc266593e8fcc0a01a6eb": "DSO201 bootloader (tested unit)",
+}
+BOOT_CHECK_SIZE = 12288
+BOOT_REGION = 0x4000      # bytes before LIB, never written
+DEVICE_PATH = None                             # USB path of the one selected DFU device
 
 FULL_BASE, FULL_SIZE = 0x08000000, 131072
 # Read in the two parts proven on the device: bootloader, then the rest.
@@ -53,18 +72,52 @@ def dfu_command():
 
 def dfu_run(args):
     cmd = [dfu_command(), "-d", "0483:df11", "-a", "0", *args]
+    if DEVICE_PATH and args != ["-l"]:
+        cmd[1:1] = ["-p", DEVICE_PATH]
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=DFU_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise FlashError(f"cannot run dfu-util: {exc}")
 
 
+def parse_dfu_list(text):
+    """Return {path: {alt: name}} for 0483:df11 devices in dfu-util -l output."""
+    devices = {}
+    for line in text.splitlines():
+        if not line.startswith("Found DFU: [0483:df11]"):
+            continue
+        fields = dict(re.findall(r'(\w+)=("[^"]*"|[^,\s]+)', line))
+        path = fields.get("path", "").strip('"')
+        alt = fields.get("alt", "")
+        devices.setdefault(path, {})[alt] = fields.get("name", "").strip('"')
+    return devices
+
+
 def check_device():
+    """Exactly one DSO201 in DFU mode with the expected flash layout; select it by path."""
+    global DEVICE_PATH
+    DEVICE_PATH = None
     res = dfu_run(["-l"])
-    if "0483:df11" not in (res.stdout + res.stderr):
+    devices = parse_dfu_list(res.stdout + res.stderr)
+    if not devices:
         raise FlashError(
             "device not found in DFU mode. Disconnect USB for 10 seconds while "
             "holding the Down button, power on the device and try again")
+    if len(devices) != 1 or "" in devices:
+        raise FlashError(f"{len(devices)} DFU devices 0483:df11 found or no USB path; "
+                         "connect only the oscilloscope")
+    path, alts = next(iter(devices.items()))
+    if alts.get("0") != FLASH_LAYOUT:
+        raise FlashError(f"unexpected flash layout {alts.get('0')!r}; expected {FLASH_LAYOUT!r}. "
+                         "Not a supported DSO201 bootloader")
+    DEVICE_PATH = path
+
+
+def check_bootloader(flash, what="device"):
+    digest = sha256_hex(flash[:BOOT_CHECK_SIZE])
+    if digest not in KNOWN_BOOTLOADERS:
+        raise FlashError(f"{what} bootloader SHA256 {digest} is not a tested DSO201 bootloader; "
+                         "nothing written")
 
 
 def read_flash(path):
@@ -174,15 +227,16 @@ def load_backup(backup_dir):
     if len(data) != FULL_SIZE:
         raise FlashError(f"{backup_dir}: flash.bin is {len(data)} bytes, expected {FULL_SIZE}")
     sums = backup_dir / "SHA256SUMS"
-    if sums.is_file():
-        expected = None
-        for line in sums.read_text().splitlines():
-            parts = line.split()
-            if len(parts) == 2 and parts[1] == "flash.bin":
-                expected = parts[0].lower()
-                break
-        if expected is None or expected != sha256_hex(data):
-            raise FlashError(f"{backup_dir}: SHA256SUMS does not match flash.bin")
+    if not sums.is_file():
+        raise FlashError(f"{backup_dir}: SHA256SUMS missing; not a verified backup")
+    expected = None
+    for line in sums.read_text().splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] == "flash.bin":
+            expected = parts[0].lower()
+            break
+    if expected is None or expected != sha256_hex(data):
+        raise FlashError(f"{backup_dir}: SHA256SUMS does not match flash.bin")
     return data
 
 
@@ -215,8 +269,8 @@ def compare_flash(names, pre, post, expected_addr, expected):
 
 
 def cmd_backup(args):
-    check_device()
     try:
+        check_device()
         do_backup()
     except FlashError as exc:
         print(f"FAIL: {exc}")
@@ -226,9 +280,19 @@ def cmd_backup(args):
 
 def cmd_flash(args):
     try:
+        image_sha = sha256_hex(Path(args.image).read_bytes())
+    except OSError as exc:
+        print(f"FAIL: {args.image}: {exc}")
+        return 1
+    if image_sha not in ALLOWED_IMAGES:
+        print(f"FAIL: {args.image} (SHA256 {image_sha}) is not the verified ScopeLab 0.4.0 "
+              "LIB+APP image; run ./scopelab build. Nothing written")
+        return 1
+    try:
         addr, payload = parse_dfu_image(args.image)
         check_device()
         backup_dir, pre = do_backup()
+        check_bootloader(pre)
     except FlashError as exc:
         print(f"FAIL: {exc}")
         return 1
@@ -261,10 +325,15 @@ def cmd_restore(args):
     backup_dir = Path(args.backup_dir)
     try:
         backup = load_backup(backup_dir)
+        check_bootloader(backup, "backup")
         check_device()
+        current_dir, pre = do_backup()
+        check_bootloader(pre)
+        if backup[:BOOT_REGION] != pre[:BOOT_REGION]:
+            raise FlashError(f"{backup_dir} was not made on this device: bootloader region "
+                             "0x08000000..0x08004000 differs; nothing written")
         with tempfile.TemporaryDirectory(prefix="scopelab-restore-") as tmp:
             tmp = Path(tmp)
-            pre = read_flash_retry(tmp / "pre.bin")
             app_slice = backup[WRITE_OFFSET:WRITE_OFFSET + WRITE_SIZE]
             dfu_path = tmp / "restore.dfu"
             dfu_path.write_bytes(build_dfu(WRITE_BASE, app_slice))
@@ -282,17 +351,22 @@ def cmd_restore(args):
             post = read_flash_retry(tmp / "post.bin")
     except FlashError as exc:
         print(f"FAIL: {exc}")
+        if "current_dir" in locals():
+            print(f"The state before this restore is saved in {current_dir}")
         return 1
     ok, message = compare_flash("restore", pre, post, WRITE_BASE, app_slice)
     print(message)
-    return 0 if ok else 1
+    if ok:
+        return 0
+    print(f"The state before this restore is saved in {current_dir}")
+    return 1
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("backup", help="read the whole flash twice into a backup")
-    p_flash = sub.add_parser("flash", help="flash a DFU image inside LIB+APP")
+    p_flash = sub.add_parser("flash", help="flash the verified ScopeLab 0.4.0 LIB+APP image")
     p_flash.add_argument("image")
     p_restore = sub.add_parser("restore", help="restore LIB and APP from a backup")
     p_restore.add_argument("backup_dir")

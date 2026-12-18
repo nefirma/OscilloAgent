@@ -3,9 +3,10 @@
 ScopeLab ships its firmware as changes to the public
 [dso-firmware](https://gitlab.com/dsonano/dso-firmware) repository (BenF v3
 firmware for the DSO Nano / DSO201 with the GNU toolchain port by Tormod
-Volden). `./scopelab build` downloads the pinned upstream commit, checks every
-file, applies these changes, builds, and compares the result with the accepted
-0.4.0 firmware.
+Volden). `./scopelab build DIR` takes the pinned upstream commit from your own
+copy of the sources in `DIR`; only `./scopelab build --download` downloads it
+from GitLab. In both cases it checks every upstream file, applies these
+changes, builds, and compares the result with the accepted 0.4.0 firmware.
 
 | File | Content |
 |---|---|

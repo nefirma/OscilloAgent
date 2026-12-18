@@ -31,6 +31,22 @@ Check that `dfu-util -l` lists `0483:df11`. The ScopeLab flash tool uses
 `dfu-util -d 0483:df11 -a 0` and never uses mass erase, unprotect or force
 options.
 
+## Checks before any write
+
+`flash` and `restore` write only after all of these hold:
+
+- exactly one DFU device `0483:df11` is connected; it is then addressed by its
+  USB path for every transfer, so a second device cannot be written by
+  mistake;
+- the device reports the DSO201 flash layout
+  `@Internal Flash  /0x08000000/12*001Ka,116*001Kg`;
+- the bootloader (first 12 KiB) has the SHA256 of the bootloader of the
+  tested DSO201. Any other bootloader is refused: ScopeLab was not tested with
+  it;
+- a verified backup of the current flash was saved (two matching reads).
+
+`backup` requires the same single device and flash layout.
+
 ## Flash map
 
 | Region | Address range | Written by ScopeLab |
@@ -66,18 +82,16 @@ backup fails and is discarded. A matching backup is stored in
 ./scopelab flash
 ```
 
-This flashes `build/ScopeLab-0.4.0.dfu` (LIB and APP) and refuses any other
-file: run `./scopelab build` first. The tool checks that the DfuSe image has
-one target and one element and writes only inside LIB+APP
-(`0x08004000-0x0801F000`); an image touching the bootloader or settings is
-rejected before any write. It then makes and verifies a backup, asks you to
+This flashes `build/ScopeLab-0.4.0.dfu` (LIB and APP): run `./scopelab build`
+first. The flash tool accepts only this image, identified by its SHA256
+(`518dbc22...`, see below); any other file, including an APP-only image, is
+refused before anything is read or written. The tool also checks that the
+image writes only inside LIB+APP (`0x08004000-0x0801F000`), runs the checks
+above, makes and verifies a backup, asks you to
 type `FLASH`, writes the image, reads the whole flash again and reports PASS
 only if the written range matches the image byte for byte and the bootloader
 and settings match the pre-write read. On any mismatch it prints FAIL and the
 exact `restore` command with the backup directory.
-
-`python3 tools/scopelab_flash.py flash IMAGE.dfu` flashes another image with
-the same checks.
 
 ## Restore from a backup
 
@@ -85,11 +99,23 @@ the same checks.
 ./scopelab restore BACKUP_DIR
 ```
 
-Restore verifies `flash.bin` and `SHA256SUMS`, reads the current flash, asks
-you to type `RESTORE`, writes LIB and APP (`0x08004000-0x0801F000`) from the
-backup, reads back and requires that range to equal the backup and the
-bootloader and settings to match the pre-write read. On failure it reports
-FAIL.
+A backup is meant for the same device it was made on. Restore refuses to
+write when:
+
+- `SHA256SUMS` is missing or does not match `flash.bin`;
+- the bootloader in the backup is not the tested DSO201 bootloader;
+- the bootloader region `0x08000000-0x08004000` of the backup differs from the
+  device.
+
+The last check cannot prove that the backup comes from the same unit
+(identical units may have identical bootloader regions); restore only
+backups you made on this device.
+
+Restore then saves a verified backup of the current flash, asks you to type
+`RESTORE`, writes LIB and APP (`0x08004000-0x0801F000`) from the backup, reads
+back and requires that range to equal the backup and the bootloader and
+settings to match the pre-write read. On failure it reports FAIL and the
+directory of the backup taken just before the restore.
 
 ## Returning to the previous firmware
 

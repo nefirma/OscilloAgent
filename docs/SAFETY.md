@@ -3,25 +3,49 @@
 The DSO201 input amplifier is powered from +/-5 V. When the input signal
 exceeds the selected range window, the amplifier tries to drive the ADC pin
 outside 0-3 V through a 22 ohm resistor. This is not display clipping: it can
-overload the ADC pin of the microcontroller. Treat the windows below as limits
-at the input connector, not at the probe tip.
+overload the ADC pin of the microcontroller.
 
-## Input windows by range
+**No input voltage limit in this document is guaranteed safe.** The windows
+below are calculated, and only a 0-5 V signal was applied on the device.
+ScopeLab and its authors give no rated maximum input voltage for any range.
 
-These are the windows measured/estimated in the 0.4.0 safety analysis; the
-voltage is on the input connector. Ground position is the screen zero position
-in pixels.
+## Input voltages confirmed on the device
 
-| Range | Input window | 0-5 V signal |
+Physical acceptance on one DSO201 on 18 December 2026 applied only a 0/5 V
+square wave (about 1.36 kHz) through a x1 probe. No other amplitude, no
+negative voltage and no voltage above 5 V was tested.
+
+| Range | 0/5 V signal applied | Ground position |
+|---|---|---|
+| x1 0.5 V/Div | yes | 40 px |
+| x1 1 V/Div | yes | 80 px |
+| x1 2, 5, 10 V/Div | yes | acceptance default |
+| x10 20, 50, 100 V/Div | yes | acceptance default |
+| the other 11 ranges | **no** (`NOT_MEASURED`) | - |
+
+No damage or ADC fault was observed on these ranges. This shows only that
+0/5 V worked on one unit under these settings; it is not a rated limit.
+
+## Calculated measurement windows (not safety limits)
+
+These windows are calculated from the firmware gain tables and the input
+circuit (`input_window_v` reports the same calculation). A window is the
+connector voltage range that the ADC can measure on that range and ground
+position. It is **not** a confirmed safe input voltage: values above 5 V were
+never applied, and the calculation does not cover component tolerances,
+protection or long-term stress. Use a window only to decide that a signal is
+too large for a range, never to decide that it is safe.
+
+| Range | Calculated window (connector) | 0-5 V signal |
 |---|---|---|
 | x1 10, 20, 50 mV/Div, 0.1 V/Div | up to 0.6-0.75 V | Forbidden |
 | x1 0.2 V/Div | up to 4.78 V | Forbidden |
-| x1 0.5 V/Div | up to 5.26 V | Only with ground 30-56 px; acceptance uses 40 |
-| x1 1 V/Div | up to 6.06 V | Only with ground 30-88 px; acceptance uses 80 |
-| x1 2, 5, 10 V/Div | up to 49 V and above | Allowed |
+| x1 0.5 V/Div | up to 5.26 V | Only with ground 30-56 px; acceptance used 40 |
+| x1 1 V/Div | up to 6.06 V | Only with ground 30-88 px; acceptance used 80 |
+| x1 2, 5, 10 V/Div | up to 49 V and above (calculated) | Confirmed with 0/5 V |
 | x10 0.2, 0.5, 1 V/Div | up to 0.6-0.75 V | Forbidden |
 | x10 2, 5, 10 V/Div | up to 2.8-3.6 V | Forbidden |
-| x10 20, 50, 100 V/Div | up to 24 V and above | Allowed; the device shows about 92 V instead of 5 V |
+| x10 20, 50, 100 V/Div | up to 24 V and above (calculated) | Confirmed with 0/5 V; the device shows about 92 V instead of 5 V |
 
 **x10 does not attenuate.** The x10 setting on the device does not weaken the
 signal at the connector; with a x1 probe the x10 ranges from 0.2 to 10 V/Div
@@ -51,7 +75,7 @@ oscilloscope only with the probe disconnected from any signal. At power-on the
 device can sit on its most sensitive range for a few seconds; if the device
 reboots with a probe connected to a live signal, 5 V can reach a sensitive
 range. Disconnect USB only after a completed operation, and use
-`tools/scopelab_flash.py restore` with a backup if a write was interrupted.
+`./scopelab restore` with a backup if a write was interrupted.
 
 ## Measured device limitations
 
