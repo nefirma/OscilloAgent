@@ -5,33 +5,35 @@
 ScopeLab is tested on Linux (x86_64). `./scopelab check` reports what is
 missing.
 
-- Python 3.10 or later, `make`, `dfu-util`.
-- The ARM compiler for the firmware build (next section).
-- For the MCP server: Python 3.12 or later and `uv` (or a virtual environment).
+- Python 3.10 or later, `make`, `tar`, `zstd`, `dfu-util`.
+- For the MCP server: Python 3.12 or later and `uv`.
 - For the optional OAuth gateway only: Node.js with `node:sqlite` support.
 - A udev rule for USB access to the oscilloscope.
 
-Debian/Ubuntu: `sudo apt install python3 make dfu-util`.
-Arch Linux: `sudo pacman -S python make dfu-util`.
+Debian/Ubuntu: `sudo apt install python3 make zstd dfu-util`, then install
+`uv` from <https://docs.astral.sh/uv/>.
+Arch Linux: `sudo pacman -S python make zstd dfu-util uv`.
 
 ## Firmware build
 
-`./scopelab build` needs `arm-none-eabi-gcc` with newlib. The accepted 0.4.0
-firmware was built with:
+`./scopelab build` downloads everything it needs on first use and keeps it in
+`~/.local/share/scopelab` and `~/.cache/scopelab`:
 
-- arm-none-eabi-gcc 16.2.0
-- arm-none-eabi-binutils 2.47
-- arm-none-eabi-newlib 4.6.0.20260123
+- the ARM compiler the accepted firmware was built with (arm-none-eabi-gcc
+  16.2.0, binutils 2.47, newlib 4.6.0.20260123): three Arch Linux packages
+  from the Arch Linux Archive, each checked by SHA256 (about 100 MB);
+- the pinned dso-firmware sources from GitLab, each file checked by SHA256.
 
-On Arch Linux these are the packages `arm-none-eabi-gcc`,
-`arm-none-eabi-binutils` and `arm-none-eabi-newlib` of that version. If the
-compiler is not on `PATH`, set `SCOPELAB_TOOLCHAIN` to its root directory (the
-one containing `bin/arm-none-eabi-gcc`).
+The build prints `PASS` only when the result is byte-identical to the
+accepted firmware. To use another compiler, pass `--toolchain DIR` or set
+`SCOPELAB_TOOLCHAIN` to its root (the directory containing
+`bin/arm-none-eabi-gcc`); a different compiler version normally gives
+`DIFFERENT`, and `./scopelab flash` refuses that build because it was not
+tested on a device.
 
-The build prints `PASS` only when the result is byte-identical to the accepted
-firmware. Another compiler version normally gives `DIFFERENT`: the firmware is
-built from the same sources but has not been tested on a device, and
-`./scopelab flash` refuses it.
+The compiler packages are built for x86_64 Linux with a recent glibc. If the
+build reports that the compiler does not run on your system, use a newer
+distribution or a container with Arch Linux.
 
 ## udev rule
 

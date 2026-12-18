@@ -88,3 +88,23 @@ def test_repository_ships_no_text_without_a_known_license():
                if line.startswith("+++ b/")}
     restricted = set(json.loads((REPO / "firmware" / "restricted-edits.json").read_text()))
     assert not patched & restricted
+
+
+def test_compiler_download_with_wrong_sha256_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b"not the pinned package"
+
+    monkeypatch.setattr(bf.urllib.request, "urlopen", lambda url, timeout: Resp())
+    with pytest.raises(bf.BuildError, match="SHA256 mismatch"):
+        bf.install_toolchain()
+    assert not (tmp_path / "scopelab" / "toolchain-gcc-16.2.0").exists()
+    assert list((tmp_path / "scopelab" / "downloads").iterdir()) == []

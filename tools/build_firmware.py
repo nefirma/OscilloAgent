@@ -7,7 +7,8 @@ usage:
   build_firmware.py [--upstream DIR] [--toolchain DIR] [--out DIR]
   build_firmware.py --check-dfu FILE     exit 0 only for the accepted 0.4.0 DFU
 
-Steps: download the pinned upstream source archive (or use --upstream, a
+Steps: download the pinned compiler once (Arch Linux Archive packages, checked
+by SHA256) unless --toolchain is given, download the pinned upstream source archive (or use --upstream, a
 checkout of the same commit), check every upstream file against its SHA256,
 apply the ScopeLab changes, check every changed file against its SHA256,
 build LIB and APP with arm-none-eabi-gcc, write the APP DFU image and compare
@@ -36,6 +37,17 @@ ACCEPTED = {
 }
 ACCEPTED_TOOLCHAIN = "arm-none-eabi-gcc 16.2.0, binutils 2.47, newlib 4.6.0.20260123"
 APP_BASE = 0x0800C000
+# The toolchain the accepted firmware was built with: Arch Linux packages from
+# the Arch Linux Archive, verified by SHA256, unpacked into the user's data dir.
+ARCHIVE = "https://archive.archlinux.org/packages/a"
+TOOLCHAIN_PKGS = {
+    "arm-none-eabi-gcc-16.2.0-1-x86_64.pkg.tar.zst":
+        "b3fca2319f030bafe17873b4cbcaef3d643043a99f18317cc2793bcaf563b702",
+    "arm-none-eabi-binutils-2.47-1-x86_64.pkg.tar.zst":
+        "b494d4e01cc35c4bcef8522c28d32a9b086460f1037eaaa7a046f2c378d0d7d1",
+    "arm-none-eabi-newlib-4.6.0.20260123-1-any.pkg.tar.zst":
+        "52a414b03ef9a641b0d1e2009e093998954cbe95196cfac7649e47f97e23eda3",
+}
 
 
 class BuildError(Exception):
@@ -181,14 +193,63 @@ def prepare_tree(tree):
     log(f"ScopeLab changes applied: {n} patched files, verified")
 
 
+def data_dir():
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "scopelab"
+
+
+def install_toolchain():
+    """Download the pinned toolchain once; return its root (contains bin/)."""
+    root = data_dir() / "toolchain-gcc-16.2.0"
+    gcc = root / "usr" / "bin" / "arm-none-eabi-gcc"
+    if gcc.is_file():
+        return root / "usr"
+    if not shutil.which("zstd") and not shutil.which("unzstd"):
+        raise BuildError("the program zstd is needed to unpack the compiler (sudo apt install zstd)")
+    pkgs = data_dir() / "downloads"
+    pkgs.mkdir(parents=True, exist_ok=True)
+    tmp_root = Path(tempfile.mkdtemp(prefix=".toolchain-", dir=data_dir()))
+    try:
+        for name, digest in TOOLCHAIN_PKGS.items():
+            path = pkgs / name
+            if not path.is_file() or sha256(path.read_bytes()) != digest:
+                pkg = name.rsplit("-", 3)[0]
+                url = f"{ARCHIVE}/{pkg}/{name}"
+                log(f"Downloading compiler package {url}")
+                try:
+                    with urllib.request.urlopen(url, timeout=300) as resp:
+                        path.write_bytes(resp.read())
+                except OSError as exc:
+                    raise BuildError(f"download failed: {exc}")
+            if sha256(path.read_bytes()) != digest:
+                path.unlink()
+                raise BuildError(f"{name}: SHA256 mismatch, download rejected")
+            res = subprocess.run(["tar", "--zstd", "-xf", str(path), "-C", str(tmp_root), "usr"],
+                                 capture_output=True, text=True)
+            if res.returncode != 0:
+                raise BuildError(f"cannot unpack {name}: {res.stderr.strip()}")
+        if not (tmp_root / "usr" / "bin" / "arm-none-eabi-gcc").is_file():
+            raise BuildError("compiler packages did not contain arm-none-eabi-gcc")
+        shutil.rmtree(root, ignore_errors=True)
+        tmp_root.rename(root)
+    finally:
+        shutil.rmtree(tmp_root, ignore_errors=True)
+    log(f"Compiler installed in {root}")
+    return root / "usr"
+
+
 def find_toolchain(arg):
     env = dict(os.environ)
+    if not arg:
+        arg = install_toolchain()
     if arg:
         env["PATH"] = str(Path(arg) / "bin") + os.pathsep + env["PATH"]
     gcc = shutil.which("arm-none-eabi-gcc", path=env["PATH"])
     if not gcc:
         raise BuildError("arm-none-eabi-gcc not found. See docs/INSTALL.md, section Firmware build")
-    version = subprocess.run([gcc, "--version"], capture_output=True, text=True, env=env).stdout.splitlines()[0]
+    res = subprocess.run([gcc, "--version"], capture_output=True, text=True, env=env)
+    if res.returncode != 0:
+        raise BuildError(f"the compiler does not run on this system: {res.stderr.strip()[:300]}")
+    version = res.stdout.splitlines()[0]
     log(f"Compiler: {version}")
     return env
 
@@ -207,7 +268,9 @@ def build(tree, env):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--upstream", help="local checkout of the pinned upstream commit (no download)")
-    ap.add_argument("--toolchain", default=os.environ.get("SCOPELAB_TOOLCHAIN"), help="toolchain root containing bin/arm-none-eabi-gcc")
+    ap.add_argument("--toolchain", default=os.environ.get("SCOPELAB_TOOLCHAIN"),
+                    help="use this toolchain root (contains bin/arm-none-eabi-gcc) instead of "
+                         "downloading the pinned compiler")
     ap.add_argument("--out", default=str(REPO / "build"), help="output directory (default: build/)")
     ap.add_argument("--check-dfu", metavar="FILE", help="only check FILE against the accepted DFU hash")
     args = ap.parse_args(argv)

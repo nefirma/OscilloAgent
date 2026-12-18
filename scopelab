@@ -8,15 +8,14 @@ DFU=build/ScopeLab-0.4.0-APP.dfu
 need() { command -v "$1" >/dev/null 2>&1; }
 
 check() {
-    local missing=0 gcc=arm-none-eabi-gcc
-    [ -n "${SCOPELAB_TOOLCHAIN:-}" ] && gcc="$SCOPELAB_TOOLCHAIN/bin/arm-none-eabi-gcc"
-    for t in python3 make dfu-util; do
+    local missing=0
+    for t in python3 make tar zstd dfu-util; do
         if need "$t"; then echo "OK      $t"; else echo "MISSING $t"; missing=1; fi
     done
-    if [ -x "$gcc" ] || need "$gcc"; then echo "OK      $("$gcc" --version | head -1)"
-    else echo "MISSING arm-none-eabi-gcc (see docs/INSTALL.md, Firmware build)"; missing=1; fi
+    if need uv; then echo "OK      uv"; else echo "MISSING uv (needed only for the MCP server)"; fi
     if [ -e /etc/udev/rules.d/70-scopelab.rules ]; then echo "OK      udev rule"
     else echo "MISSING udev rule: sudo cp host/70-scopelab.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules"; fi
+    [ $missing = 0 ] && echo "Ready. The ARM compiler is downloaded by ./scopelab build."
     return $missing
 }
 
