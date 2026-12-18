@@ -2,18 +2,24 @@
 
 ## Test status
 
-`./scopelab flash` and `./scopelab restore` have **not been tested on a
-physical device**. Their checks are covered by automated tests with a
-simulated `dfu-util` only. `./scopelab backup` (read only): BACKUP_STATUS.
-Use them at your own risk and keep the backup they create.
+- `./scopelab backup` was tested on a physical DSO201 on 18 December 2026:
+  two full reads matched, the bootloader matched an earlier independent
+  backup, and LIB and APP matched the ScopeLab 0.4.0 build byte for byte.
+- `./scopelab flash` and `./scopelab restore` have **not been tested on a
+  physical device**. Their checks are covered by automated tests with a
+  simulated `dfu-util` only. During development the device was flashed with
+  the developer's own tools, which are not part of this repository.
+
+Use `flash` and `restore` at your own risk and keep the backup they create.
 
 ## Safety rule
 
 Connect or disconnect the probe, power on, reboot and flash the oscilloscope
 only with the probe disconnected from any signal. On power-on the device can
-sit on a very sensitive range for several seconds; the battery of the tested
-unit is faulty, so an interrupted write can leave the APP region incomplete.
-Keep the device connected until the tool reports PASS.
+sit on a very sensitive range for several seconds. The battery of the tested
+unit is faulty; an interrupted write can leave LIB and APP incomplete. The
+bootloader is never written, so DFU mode stays available for `restore`. Keep
+the device connected until the tool reports PASS.
 
 ## DFU mode
 
@@ -27,15 +33,16 @@ options.
 
 ## Flash map
 
-| Region | Address range |
-|---|---|
-| Bootloader | `0x08000000-0x08004000` |
-| LIB | `0x08004000-0x0800C000` |
-| APP | `0x0800C000-0x0801F000` |
-| Settings | `0x0801F000-0x08020000` |
+| Region | Address range | Written by ScopeLab |
+|---|---|---|
+| Bootloader | `0x08000000-0x08004000` | never |
+| LIB | `0x08004000-0x0800C000` | `flash`, `restore` |
+| APP | `0x0800C000-0x0801F000` | `flash`, `restore` |
+| Settings | `0x0801F000-0x08020000` | never |
 
-`tools/scopelab_flash.py` writes only the APP region. Bootloader, LIB and
-settings are never written. The exit code of `dfu-util` is not proof of
+ScopeLab replaces both LIB and APP: the ScopeLab APP works only with the
+ScopeLab LIB, and the BenF APP only with the BenF LIB. They are always
+written and restored together. The exit code of `dfu-util` is not proof of
 success: only a read-back comparison decides PASS or FAIL.
 
 ## Backup
@@ -53,34 +60,44 @@ backup fails and is discarded. A matching backup is stored in
 `~/.local/share/scopelab/backups/<UTC time>/` with `flash.bin` and
 `SHA256SUMS`; the printed SHA256 identifies it.
 
-## Flash an APP image
+## Flash ScopeLab
 
 ```sh
 ./scopelab flash
 ```
 
-(`python3 tools/scopelab_flash.py flash IMAGE.dfu` flashes another APP image
-with the same checks.)
+This flashes `build/ScopeLab-0.4.0.dfu` (LIB and APP) and refuses any other
+file: run `./scopelab build` first. The tool checks that the DfuSe image has
+one target and one element and writes only inside LIB+APP
+(`0x08004000-0x0801F000`); an image touching the bootloader or settings is
+rejected before any write. It then makes and verifies a backup, asks you to
+type `FLASH`, writes the image, reads the whole flash again and reports PASS
+only if the written range matches the image byte for byte and the bootloader
+and settings match the pre-write read. On any mismatch it prints FAIL and the
+exact `restore` command with the backup directory.
 
-The tool first checks that the DfuSe image has one target and one element and
-that it writes only inside APP (`0x0800C000-0x0801F000`). An image touching
-LIB, settings, bootloader or crossing APP end is rejected before any write.
-It then makes and verifies a backup, asks you to type `FLASH`, writes the
-image, reads the whole flash again and reports PASS only if the APP payload
-matches the image byte for byte and everything outside APP matches the
-pre-write read. On any mismatch it prints FAIL and the exact `restore`
-command to run with the backup directory.
+`python3 tools/scopelab_flash.py flash IMAGE.dfu` flashes another image with
+the same checks.
 
-## Restore APP from a backup
+## Restore from a backup
 
 ```sh
 ./scopelab restore BACKUP_DIR
 ```
 
 Restore verifies `flash.bin` and `SHA256SUMS`, reads the current flash, asks
-you to type `RESTORE`, writes only the APP region from the backup, reads back
-and requires the APP region to equal the backup and everything outside APP to
-match the pre-write read. On failure it reports FAIL.
+you to type `RESTORE`, writes LIB and APP (`0x08004000-0x0801F000`) from the
+backup, reads back and requires that range to equal the backup and the
+bootloader and settings to match the pre-write read. On failure it reports
+FAIL.
+
+## Returning to the previous firmware
+
+Keep the backup made before flashing ScopeLab (`./scopelab flash` makes one
+and prints its directory). To return to the previous firmware, for example
+BenF v3, run `./scopelab restore BACKUP_DIR` with that backup. It restores
+LIB and APP together; the bootloader and settings are not written. Wait for
+`PASS` before disconnecting.
 
 ## Building the firmware
 
@@ -89,20 +106,15 @@ match the pre-write read. On failure it reports FAIL.
 ./scopelab build --download   # or fetch the pinned commit from GitLab
 ```
 
-The command takes the pinned public dso-firmware commit, checks every
-file by SHA256, applies the ScopeLab changes, builds LIB and APP and writes
-`build/ScopeLab-0.4.0-APP.dfu`. It prints `PASS` only when BIN and DFU are
+The command takes the pinned public dso-firmware commit, checks every file by
+SHA256, applies the ScopeLab changes, builds LIB and APP and writes
+`build/ScopeLab-0.4.0.dfu`. It prints `PASS` only when everything is
 byte-identical to the accepted 0.4.0 firmware:
 
-- BIN `dso-app.bin`: `2242cf472be1891f33d2fc5f957c01779d4ad60f7135d8cd69abff2ac5ccc81b`
-- DFU `ScopeLab-0.4.0-APP.dfu`: `0c46ce491e3e2a7065bc7f5307ea6fddd81b6f88085c03ef8c565eac9604fc2f`
-
-`./scopelab flash` flashes only that DFU. Only the APP image is flashed; the
-LIB built alongside it is needed for the build and is never written.
-
-## Returning to the previous firmware
-
-Keep the backup made before flashing ScopeLab (`./scopelab flash` makes one
-and prints its directory). To return to the previous APP, for example BenF
-v3, run `./scopelab restore BACKUP_DIR` with that backup. Bootloader, LIB and
-settings are not written; wait for `PASS` before disconnecting.
+- `dso-app.bin`: `2242cf472be1891f33d2fc5f957c01779d4ad60f7135d8cd69abff2ac5ccc81b`
+  (APP accepted in the 0.4.0 acceptance)
+- `dso-lib.bin`: `fd38b60d56237e33889d43e3f09750a510236e33f7b744cf9a25004ac44bb949`
+  (equal to the LIB read back from the accepted device)
+- `ScopeLab-0.4.0.dfu` (LIB+APP): `518dbc22a9aeff509536b60fd119da3dee8f8ce1085aeb99bd6201d3a066a4fc`
+- `ScopeLab-0.4.0-APP.dfu` (APP only, reference):
+  `0c46ce491e3e2a7065bc7f5307ea6fddd81b6f88085c03ef8c565eac9604fc2f`

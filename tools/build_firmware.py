@@ -6,7 +6,7 @@
 usage:
   build_firmware.py SOURCE_DIR [--toolchain DIR] [--out DIR]
   build_firmware.py --download [--toolchain DIR] [--out DIR]
-  build_firmware.py --check-dfu FILE     exit 0 only for the accepted 0.4.0 DFU
+  build_firmware.py --check-dfu FILE     exit 0 only for the accepted LIB+APP DFU
 
 SOURCE_DIR is a local copy of the dso-firmware sources at the pinned commit
 (firmware/upstream.json), obtained by you, for example with git clone.
@@ -16,8 +16,9 @@ Nothing is downloaded from the upstream project without --download.
 Steps: unless --toolchain is given, download the pinned compiler once (GCC,
 binutils, newlib packages from the Arch Linux Archive, checked by SHA256);
 check every upstream file against its SHA256, apply the ScopeLab changes,
-check every changed file, build LIB and APP, write the APP DFU image and
-compare BIN and DFU with the accepted 0.4.0 hashes.
+check every changed file, build LIB and APP, write the DFU images and compare
+them with the accepted 0.4.0 hashes. ScopeLab-0.4.0.dfu holds LIB and APP
+together (they work only together) and is the image ./scopelab flash writes.
 
 Exit: 0 accepted build, 1 error, 2 no source given, 3 built but differs from
 the accepted build.
@@ -37,12 +38,17 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 FW = REPO / "firmware"
+# APP accepted in the 0.4.0 acceptance; LIB read back from the accepted device.
 ACCEPTED = {
     "dso-app.bin": "2242cf472be1891f33d2fc5f957c01779d4ad60f7135d8cd69abff2ac5ccc81b",
+    "dso-lib.bin": "fd38b60d56237e33889d43e3f09750a510236e33f7b744cf9a25004ac44bb949",
     "ScopeLab-0.4.0-APP.dfu": "0c46ce491e3e2a7065bc7f5307ea6fddd81b6f88085c03ef8c565eac9604fc2f",
+    "ScopeLab-0.4.0.dfu": "518dbc22a9aeff509536b60fd119da3dee8f8ce1085aeb99bd6201d3a066a4fc",
 }
+FLASH_DFU = "ScopeLab-0.4.0.dfu"   # LIB + APP, the image ./scopelab flash writes
 ACCEPTED_TOOLCHAIN = "arm-none-eabi-gcc 16.2.0, binutils 2.47, newlib 4.6.0.20260123"
 APP_BASE = 0x0800C000
+LIB_BASE = 0x08004000
 # The toolchain the accepted firmware was built with: Arch Linux packages from
 # the Arch Linux Archive, verified by SHA256, unpacked into the user's data dir.
 ARCHIVE = "https://archive.archlinux.org/packages/a"
@@ -268,7 +274,8 @@ def build(tree, env):
         if res.returncode != 0:
             tail = "\n".join((res.stdout + res.stderr).splitlines()[-15:])
             raise BuildError(f"{part} build failed:\n{tail}")
-    return tree / "DS0201_APP" / "project" / "gcc" / "dso-app.bin"
+    return (tree / "DS0201_LIB" / "project" / "gcc" / "dso-lib.bin",
+            tree / "DS0201_APP" / "project" / "gcc" / "dso-app.bin")
 
 
 def main(argv=None):
@@ -289,7 +296,7 @@ def main(argv=None):
         except OSError as exc:
             print(f"FAIL: {exc}")
             return 1
-        if got == ACCEPTED["ScopeLab-0.4.0-APP.dfu"]:
+        if got == ACCEPTED[FLASH_DFU]:
             print(f"PASS: {args.check_dfu} is the accepted ScopeLab 0.4.0 DFU")
             return 0
         print(f"DIFFERENT: {args.check_dfu} SHA256 {got} is not the accepted ScopeLab 0.4.0 DFU")
@@ -314,9 +321,10 @@ def main(argv=None):
             tree = tmp / "tree"
             copy_upstream(src_dir, upstream, tree)
             prepare_tree(tree)
-            bin_path = build(tree, env)
+            lib_path, bin_path = build(tree, env)
             out.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(bin_path, out / "dso-app.bin")
+            shutil.copyfile(lib_path, out / "dso-lib.bin")
             # Complete source of this build, for local use (build/ is never committed).
             shutil.rmtree(out / "src", ignore_errors=True)
             shutil.copytree(tree, out / "src")
@@ -327,6 +335,13 @@ def main(argv=None):
                               hex(APP_BASE), str(out / "dso-app.bin")], capture_output=True, text=True)
         if res.returncode != 0:
             raise BuildError(f"DFU build failed: {res.stdout}{res.stderr}")
+        sys.path.insert(0, str(REPO / "tools"))
+        from make_dfu import build as build_dfu
+        lib = (out / "dso-lib.bin").read_bytes()
+        if len(lib) > APP_BASE - LIB_BASE:
+            raise BuildError("LIB image is larger than the LIB region")
+        both = lib + b"\xff" * (APP_BASE - LIB_BASE - len(lib)) + (out / "dso-app.bin").read_bytes()
+        (out / FLASH_DFU).write_bytes(build_dfu(LIB_BASE, both))
     except BuildError as exc:
         print(f"FAIL: {exc}")
         return 1
@@ -337,7 +352,7 @@ def main(argv=None):
         same &= ok
         log(f"{name}: {got} {'= accepted 0.4.0' if ok else '!= accepted ' + want}")
     if same:
-        log(f"PASS: identical to the accepted ScopeLab 0.4.0 firmware: {dfu}")
+        log(f"PASS: identical to the accepted ScopeLab 0.4.0 firmware: {out / FLASH_DFU}")
         return 0
     log("DIFFERENT: the build is not byte-identical to the accepted firmware "
         f"(built and tested with {ACCEPTED_TOOLCHAIN}). Do not flash it unless you test it yourself.")

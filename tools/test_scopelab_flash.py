@@ -13,6 +13,7 @@ import make_dfu  # noqa: E402
 TOOL = TOOLS / "scopelab_flash.py"
 FULL_BASE, FULL_SIZE = 0x08000000, 131072
 APP_BASE, APP_END = 0x0800C000, 0x0801F000
+LIB_BASE = 0x08004000
 
 FAKE_DFU = r'''#!/usr/bin/env python3
 import os, struct, sys, zlib
@@ -61,7 +62,7 @@ if "-D" in args:
     if os.environ.get("FAKE_DFU_CORRUPT_APP"):
         data[off] ^= 0x01
     if os.environ.get("FAKE_DFU_CORRUPT_OUTSIDE"):
-        data[0x4000] ^= 0x01
+        data[0x1F000] ^= 0x01      # settings region, never written
     save(data)
     print("Download done.")
     sys.exit(int(os.environ.get("FAKE_DFU_WRITE_EXIT", "0")))
@@ -163,16 +164,31 @@ def test_flash_success(env):
     assert len(backups(env)) == 1
 
 
+def test_flash_lib_and_app_together(env):
+    lib = bytes((i * 5 + 1) % 256 for i in range(3000))
+    app = bytes((i * 11 + 7) % 256 for i in range(5000))
+    payload = lib + b"\xff" * (APP_BASE - LIB_BASE - len(lib)) + app
+    image = make_image(env["tmp"], LIB_BASE, payload)
+    res = run(env, ["flash", image], input_text="FLASH\n")
+    assert res.returncode == 0, res.stdout + res.stderr
+    after = (env["state"] / "flash.bin").read_bytes()
+    off = LIB_BASE - FULL_BASE
+    assert after[off:off + len(payload)] == payload
+    assert after[:off] == env["flash"][:off]
+    assert after[APP_END - FULL_BASE:] == env["flash"][APP_END - FULL_BASE:]
+
+
 @pytest.mark.parametrize("addr,size", [
-    (0x08004000, 1024),  # LIB
+    (0x08003000, 1024),  # bootloader
+    (LIB_BASE - 16, 32),  # crosses into the bootloader
     (0x0801F000, 1024),  # settings
-    (APP_END - 16, 32),  # crosses APP end
+    (APP_END - 16, 32),  # crosses APP end into settings
 ])
-def test_flash_rejects_image_outside_app_without_write(env, addr, size):
+def test_flash_rejects_image_outside_lib_app_without_write(env, addr, size):
     image = make_image(env["tmp"], addr, bytes(size))
     res = run(env, ["flash", image], input_text="FLASH\n")
     assert res.returncode != 0
-    assert "outside APP" in res.stdout, res.stdout
+    assert "outside LIB+APP" in res.stdout, res.stdout
     assert writes(env) == []
     assert (env["state"] / "flash.bin").read_bytes() == env["flash"]
 
@@ -205,12 +221,12 @@ def test_flash_without_confirmation_writes_nothing(env):
     assert len(backups(env)) == 1
 
 
-def test_restore_writes_app_from_backup(env):
+def test_restore_writes_lib_and_app_from_backup(env):
     res = run(env, ["backup"])
     assert res.returncode == 0, res.stdout
     backup_dir = backups(env)[0]
     modified = bytearray(env["flash"])
-    modified[APP_BASE - FULL_BASE:APP_END - FULL_BASE] = b"\x11" * (APP_END - APP_BASE)
+    modified[LIB_BASE - FULL_BASE:APP_END - FULL_BASE] = b"\x11" * (APP_END - LIB_BASE)
     (env["state"] / "flash.bin").write_bytes(bytes(modified))
     res = run(env, ["restore", backup_dir], input_text="RESTORE\n")
     assert res.returncode == 0, res.stdout + res.stderr

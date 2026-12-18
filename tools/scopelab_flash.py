@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""ScopeLab: back up, flash and restore the DSO201 APP region over DFU.
+"""ScopeLab: back up, flash and restore the DSO201 LIB and APP regions over DFU.
 
 usage:
   scopelab_flash.py backup
   scopelab_flash.py flash IMAGE.dfu
   scopelab_flash.py restore BACKUP_DIR
 
-Only the APP region 0x0800C000..0x0801F000 is ever written. The bootloader,
-LIB and settings regions are never written. No mass erase, unprotect or force
+Only the LIB and APP regions 0x08004000..0x0801F000 are ever written (APP and
+LIB of different versions do not work together). The bootloader and the
+settings region are never written. No mass erase, unprotect or force
 option is used. The exit code of dfu-util is not evidence: only a read-back
 comparison decides the result.
 """
@@ -30,8 +31,10 @@ FULL_BASE, FULL_SIZE = 0x08000000, 131072
 # Read in the two parts proven on the device: bootloader, then the rest.
 READ_PARTS = ((0x08000000, 12288), (0x08003000, 118784))
 APP_BASE, APP_END = 0x0800C000, 0x0801F000
-APP_OFFSET = APP_BASE - FULL_BASE
-APP_SIZE = APP_END - APP_BASE
+LIB_BASE = 0x08004000
+WRITE_BASE, WRITE_END = LIB_BASE, APP_END      # the only range ever written
+WRITE_OFFSET = WRITE_BASE - FULL_BASE
+WRITE_SIZE = WRITE_END - WRITE_BASE
 DFU_SUFFIX = bytes.fromhex("ffff11df83041a01")
 DFU_TIMEOUT = 120
 
@@ -94,7 +97,7 @@ def read_flash_retry(path):
 
 
 def parse_dfu_image(path):
-    """Parse a single-target, single-element DfuSe 1.1 image inside APP."""
+    """Parse a single-target, single-element DfuSe 1.1 image inside LIB+APP."""
     try:
         d = Path(path).read_bytes()
     except OSError as exc:
@@ -120,10 +123,10 @@ def parse_dfu_image(path):
         raise FlashError(f"{path}: truncated element table")
     if count != 1 or size < 8 or 285 + size != len(d) - 16 or 293 + n != len(d) - 16 or 8 + n != size:
         raise FlashError(f"{path}: must have exactly one valid element")
-    if addr < APP_BASE or addr + n > APP_END:
+    if addr < WRITE_BASE or addr + n > WRITE_END:
         raise FlashError(
-            f"{path}: writes {addr:#010x}..{addr + n:#010x}, outside APP "
-            f"{APP_BASE:#010x}..{APP_END:#010x}; nothing written")
+            f"{path}: writes {addr:#010x}..{addr + n:#010x}, outside LIB+APP "
+            f"{WRITE_BASE:#010x}..{WRITE_END:#010x}; nothing written")
     return addr, d[293:293 + n]
 
 
@@ -190,11 +193,11 @@ def write_image(image_path):
 
 
 def compare_flash(names, pre, post, expected_addr, expected):
-    """Check outside-APP equality and APP payload equality."""
+    """Check that nothing outside LIB+APP changed and the written payload is exact."""
     for name, pre_part, post_part, base in (
-        ("before APP", pre[:APP_OFFSET], post[:APP_OFFSET], FULL_BASE),
-        ("after APP", pre[APP_OFFSET + APP_SIZE:], post[APP_OFFSET + APP_SIZE:],
-         APP_END),
+        ("bootloader", pre[:WRITE_OFFSET], post[:WRITE_OFFSET], FULL_BASE),
+        ("settings", pre[WRITE_OFFSET + WRITE_SIZE:], post[WRITE_OFFSET + WRITE_SIZE:],
+         WRITE_END),
     ):
         if pre_part != post_part:
             for i, (a, b) in enumerate(zip(pre_part, post_part)):
@@ -205,9 +208,10 @@ def compare_flash(names, pre, post, expected_addr, expected):
     if got != expected:
         for i, (a, b) in enumerate(zip(got, expected)):
             if a != b:
-                return False, f"FAIL: APP differs from image at {expected_addr + i:#010x}"
-        return False, "FAIL: APP read-back length differs from image"
-    return True, f"PASS: APP equal to image at {expected_addr:#010x}..{expected_addr + len(expected):#010x}, rest of flash unchanged"
+                return False, f"FAIL: flash differs from image at {expected_addr + i:#010x}"
+        return False, "FAIL: read-back length differs from image"
+    return True, (f"PASS: flash equal to image at {expected_addr:#010x}.."
+                  f"{expected_addr + len(expected):#010x}; bootloader and settings unchanged")
 
 
 def cmd_backup(args):
@@ -228,8 +232,8 @@ def cmd_flash(args):
     except FlashError as exc:
         print(f"FAIL: {exc}")
         return 1
-    print(f"About to write APP at {addr:#010x}..{addr + len(payload):#010x} "
-          f"({len(payload)} bytes). Bootloader, LIB and settings are not written.")
+    print(f"About to write {addr:#010x}..{addr + len(payload):#010x} "
+          f"({len(payload)} bytes). Bootloader and settings are not written.")
     try:
         answer = input("Type FLASH to continue: ").strip()
     except EOFError:
@@ -237,7 +241,7 @@ def cmd_flash(args):
     if answer != "FLASH":
         print("FAIL: confirmation not given; nothing written")
         return 1
-    print("Writing APP; do not disconnect USB.")
+    print("Writing; do not disconnect USB or power off.")
     try:
         write_image(args.image)
         with tempfile.TemporaryDirectory(prefix="scopelab-readback-") as tmp:
@@ -261,11 +265,11 @@ def cmd_restore(args):
         with tempfile.TemporaryDirectory(prefix="scopelab-restore-") as tmp:
             tmp = Path(tmp)
             pre = read_flash_retry(tmp / "pre.bin")
-            app_slice = backup[APP_OFFSET:APP_OFFSET + APP_SIZE]
+            app_slice = backup[WRITE_OFFSET:WRITE_OFFSET + WRITE_SIZE]
             dfu_path = tmp / "restore.dfu"
-            dfu_path.write_bytes(build_dfu(APP_BASE, app_slice))
+            dfu_path.write_bytes(build_dfu(WRITE_BASE, app_slice))
             parse_dfu_image(dfu_path)
-            print(f"About to restore APP {APP_BASE:#010x}..{APP_END:#010x} from {backup_dir}.")
+            print(f"About to restore LIB and APP {WRITE_BASE:#010x}..{WRITE_END:#010x} from {backup_dir}.")
             try:
                 answer = input("Type RESTORE to continue: ").strip()
             except EOFError:
@@ -273,13 +277,13 @@ def cmd_restore(args):
             if answer != "RESTORE":
                 print("FAIL: confirmation not given; nothing written")
                 return 1
-            print("Writing APP; do not disconnect USB.")
+            print("Writing; do not disconnect USB or power off.")
             write_image(dfu_path)
             post = read_flash_retry(tmp / "post.bin")
     except FlashError as exc:
         print(f"FAIL: {exc}")
         return 1
-    ok, message = compare_flash("restore", pre, post, APP_BASE, app_slice)
+    ok, message = compare_flash("restore", pre, post, WRITE_BASE, app_slice)
     print(message)
     return 0 if ok else 1
 
@@ -288,9 +292,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("backup", help="read the whole flash twice into a backup")
-    p_flash = sub.add_parser("flash", help="flash an APP-only DFU image")
+    p_flash = sub.add_parser("flash", help="flash a DFU image inside LIB+APP")
     p_flash.add_argument("image")
-    p_restore = sub.add_parser("restore", help="restore the APP region from a backup")
+    p_restore = sub.add_parser("restore", help="restore LIB and APP from a backup")
     p_restore.add_argument("backup_dir")
     args = ap.parse_args(argv)
     if args.command == "backup":

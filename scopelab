@@ -3,7 +3,7 @@
 # Copyright (C) 2026 ScopeLab. Distributed under the terms in COPYING.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
-DFU=build/ScopeLab-0.4.0-APP.dfu
+DFU=build/ScopeLab-0.4.0.dfu
 
 need() { command -v "$1" >/dev/null 2>&1; }
 
@@ -48,8 +48,8 @@ usage: ./scopelab COMMAND
   build DIR        build from your dso-firmware sources in DIR and verify
   build --download same, fetching the pinned sources from GitLab
   backup           back up the whole oscilloscope flash (device in DFU mode)
-  flash            back up, then flash the verified 0.4.0 build (device in DFU mode)
-  restore DIR      restore the application from a backup made by backup or flash
+  flash            back up, then flash the verified 0.4.0 LIB+APP build (device in DFU mode)
+  restore DIR      restore LIB and APP from a backup made by backup or flash
   info             show the firmware running on the connected oscilloscope
   mcp              print an MCP client configuration for this checkout
 H

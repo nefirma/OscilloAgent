@@ -14,16 +14,17 @@ This is the first public release, **v0.4.0 — Experimental Preview**.
 
 - Tested on one DSO201 (DSO Nano v1) with the firmware build that
   `./scopelab build` reproduces byte for byte; results in `RELEASE_NOTES.md`.
-- The new generic write procedure (`./scopelab flash`, `./scopelab restore`)
-  has **not been tested on a physical device**. The device was flashed during
-  development with the developer's own tools, which perform the same DFU
-  operations but are not part of this repository. `./scopelab backup` (read
-  only): BACKUP_STATUS.
+- `./scopelab backup` (read only) was tested on the device. The write
+  procedure (`./scopelab flash`, `./scopelab restore`) has **not been tested
+  on a physical device**; during development the device was flashed with the
+  developer's own tools, which are not part of this repository.
 - Supported platform: Linux on x86_64 with a recent glibc (tested on Arch
   Linux based CachyOS). Windows and macOS are not supported. Other Linux
   distributions are expected to work but are not tested.
 - Supported hardware: DSO201 / DSO Nano v1 (STM32F103, 128 KiB flash) with
-  the original bootloader and BenF v3 LIB. Other models are not supported.
+  the original bootloader. ScopeLab replaces both LIB and APP (they work only
+  together); the bootloader and settings are never written. Other models are
+  not supported.
 
 ## Quick start (Linux)
 
@@ -90,7 +91,7 @@ steps remain FAIL; see `RELEASE_NOTES.md` for details.
 - FIT, cursors, SD card, calibration and flash writing over USB are not
   available.
 - Power on, reboot and flash only with the probe disconnected from any signal.
-  The battery of the tested unit is faulty; an interrupted write can leave APP
+  The battery of the tested unit is faulty; an interrupted write can leave LIB and APP
   incomplete (use `restore` from a backup).
 
 ## Documents

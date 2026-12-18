@@ -2,8 +2,9 @@
 
 First public release. Experimental: tested on one device; the generic write
 procedure (`./scopelab flash` / `restore`) has not been tested on a physical
-device. Supported: Linux x86_64, DSO201 / DSO Nano v1 with the original
-bootloader and BenF v3 LIB.
+device; `./scopelab backup` was tested on the device. Supported: Linux x86_64,
+DSO201 / DSO Nano v1 with the original bootloader. ScopeLab replaces LIB and
+APP together.
 
 ## Features
 
@@ -32,7 +33,8 @@ bootloader and BenF v3 LIB.
   accepted firmware. No firmware image and no STMicroelectronics file is
   distributed (see `THIRD_PARTY.md`).
 - One entry point `./scopelab` (`check`, `build`, `backup`, `flash`,
-  `restore`, `info`, `mcp`); `tools/scopelab_flash.py` writes only APP and
+  `restore`, `info`, `mcp`); `tools/scopelab_flash.py` writes only LIB and APP (never the bootloader or
+  settings) and
   decides PASS by read-back; `make_dfu.py`, `check_image.py`, `check_gaps.py`,
   `archive_captures.sh`.
 - Documentation: install, flashing, local MCP, safety, protocol.
@@ -101,7 +103,7 @@ episodes were 0.
   available.
 - On 2, 5 and 10 s/Div acceptance checks capture and levels only, not frequency.
 - The tested unit's battery is faulty: power on, reboot and flash only with the
-  probe disconnected from any signal. An interrupted write can leave APP
+  probe disconnected from any signal. An interrupted write can leave LIB and APP
   incomplete; restore from backup (`./scopelab restore`).
 - The MCP server does not know what is connected to the input and does not
   forbid a dangerous range; check `input_window_v` before choosing a range.
