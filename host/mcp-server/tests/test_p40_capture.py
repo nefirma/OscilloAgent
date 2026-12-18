@@ -12,8 +12,8 @@ TESTS_DIR = HOST_DIR / "tests"
 sys.path.insert(0, str(MCP_DIR))
 sys.path.insert(0, str(HOST_DIR))
 sys.path.insert(0, str(TESTS_DIR))
-import scopelab  # noqa: E402
-import scopelab_mcp  # noqa: E402
+import oscilloagent  # noqa: E402
+import oscilloagent_mcp  # noqa: E402
 from fake_scope040 import FakeScope040, make_status  # noqa: E402
 from mcp import Client  # noqa: E402
 
@@ -33,7 +33,7 @@ class FakeClock:
 
 def make_scope(tmp_path, fake, control=True, clock=None, sleep=None):
     tmp_path.mkdir(parents=True, exist_ok=True)
-    info = scopelab.parse_info(fake.info)
+    info = oscilloagent.parse_info(fake.info)
 
     def connect(**kwargs):
         return fake, info
@@ -44,12 +44,12 @@ def make_scope(tmp_path, fake, control=True, clock=None, sleep=None):
         args["clock"] = clock
     if sleep is not None:
         args["sleep"] = sleep
-    return scopelab_mcp.Scope(tmp_path / "store", **args)
+    return oscilloagent_mcp.Scope(tmp_path / "store", **args)
 
 
 def call(scope, tool, args=None):
     async def go():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             return await client.call_tool(tool, args or {})
     return asyncio.run(go())
 
@@ -89,7 +89,7 @@ def test_before_read_stall_twice_settings_unverified_nothing_captured(tmp_path):
         if req == 0x55:
             state["n"] += 1
             if state["n"] <= 2:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
         return None
     fake.hook = hook
     scope = make_scope(tmp_path, fake)
@@ -100,7 +100,7 @@ def test_before_read_stall_twice_settings_unverified_nothing_captured(tmp_path):
     store = tmp_path / "store"
     if store.exists():
         assert [p for p in store.iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
 
 
 def test_before_read_bad_crc_twice_settings_unverified(tmp_path):
@@ -122,7 +122,7 @@ def test_before_read_fails_once_then_works(tmp_path):
         if req == 0x55:
             state["n"] += 1
             if state["n"] == 1:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
         return None
     fake.hook = hook
     scope = make_scope(tmp_path, fake)
@@ -143,7 +143,7 @@ def test_after_read_fails_twice_settings_unverified_nothing_stored(tmp_path):
         if req == 0x55:
             state["n"] += 1
             if state["n"] >= 2:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
         return None
     fake.hook = hook
     scope = make_scope(tmp_path, fake)
@@ -154,7 +154,7 @@ def test_after_read_fails_twice_settings_unverified_nothing_stored(tmp_path):
     store = tmp_path / "store"
     if store.exists():
         assert [p for p in store.iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
 
 
 def test_before_read_transport_error_keeps_usb_code(tmp_path):
@@ -163,7 +163,7 @@ def test_before_read_transport_error_keeps_usb_code(tmp_path):
 
     def hook(req, value, index, length):
         if req == 0x55:
-            raise scopelab.TransportError("USB gone")
+            raise oscilloagent.TransportError("USB gone")
         return None
     fake.hook = hook
     scope = make_scope(tmp_path, fake)
@@ -301,7 +301,7 @@ def test_other_client_changes_range_between_set_and_capture_without_expected(tmp
     fcid = r["first_capture_id"]
     fake.set_ready_capture(capture_id=fcid)
     # another client changes the voltage range
-    other = scopelab.apply_settings(fake, {"voltage_range": "0.2V/Div"})
+    other = oscilloagent.apply_settings(fake, {"voltage_range": "0.2V/Div"})
     assert other["applied"]
     assert fake.first_capture_id != fcid
     fake.set_ready_capture(capture_id=fake.first_capture_id)
@@ -318,7 +318,7 @@ def test_other_client_changes_range_with_expected_revision_is_conflict(tmp_path)
     fcid = r["first_capture_id"]
     rev = r["revision"]
     fake.set_ready_capture(capture_id=fcid)
-    other = scopelab.apply_settings(fake, {"voltage_range": "0.2V/Div"})
+    other = oscilloagent.apply_settings(fake, {"voltage_range": "0.2V/Div"})
     assert other["applied"]
     fake.set_ready_capture(capture_id=fake.first_capture_id)
     captures_before = len(fake.calls_for(0x53))
@@ -329,7 +329,7 @@ def test_other_client_changes_range_with_expected_revision_is_conflict(tmp_path)
     store = tmp_path / "store"
     if store.exists():
         assert [p for p in store.iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
 
 
 def test_keys_change_time_base_marks_since_request(tmp_path):
@@ -462,7 +462,7 @@ def test_invalid_capture_stored_with_flag_and_measure_flag_changes(tmp_path):
     assert record["acquisition"]["measurement_valid"] is False
     assert record["acquisition"]["invalid_reasons"] == ["samples_lost"]
 
-    reader = scopelab_mcp.Scope(tmp_path / "store", origin="test",
+    reader = oscilloagent_mcp.Scope(tmp_path / "store", origin="test",
                                 connect=lambda **kw: (_ for _ in ()).throw(
                                     AssertionError("no USB read for stored capture")),
                                 lock_path=tmp_path / "test.lock")
@@ -486,7 +486,7 @@ def _valid_capture_id(tmp_path):
 
 
 def _reader(tmp_path):
-    return scopelab_mcp.Scope(
+    return oscilloagent_mcp.Scope(
         tmp_path / "store", origin="test",
         connect=lambda **kw: (_ for _ in ()).throw(AssertionError("unexpected USB")),
         lock_path=tmp_path / "test.lock")
@@ -534,7 +534,7 @@ def test_settings_results_input_window_ready_and_next_step(tmp_path):
     doc = call(scope, "scope_get_settings").structured_content
     assert doc["measurement_ready"] is True and doc["not_ready_reasons"] == []
     window = doc["input_window_v"]
-    vmin, vmax = scopelab.input_window_volts(0, 128)
+    vmin, vmax = oscilloagent.input_window_volts(0, 128)
     assert window["min"] == round(vmin, 4)
     assert window["max"] == round(vmax, 4)
     assert "connector" in window["note"] and "x10" in window["note"]
@@ -542,7 +542,7 @@ def test_settings_results_input_window_ready_and_next_step(tmp_path):
     r = call(scope, "scope_set_settings", {"time_base": "5ms/Div"}).structured_content
     assert r["measurement_ready"] is True and r["not_ready_reasons"] == []
     assert r["input_window_v"]["min"] == round(
-        scopelab.input_window_volts(0, fake.values[3])[0], 4)
+        oscilloagent.input_window_volts(0, fake.values[3])[0], 4)
     assert f"since_capture_id={r['first_capture_id']}" in r["next_step"]
     assert f"expected_revision={r['revision']}" in r["next_step"]
 
@@ -598,7 +598,7 @@ def test_commit_transport_error_is_state_unknown_but_before_commit_keeps_code(tm
 
     def hook_commit(req, value, index, length):
         if req == 0x58:
-            raise scopelab.TransportError("USB device disconnected during control transfer")
+            raise oscilloagent.TransportError("USB device disconnected during control transfer")
         return None
     fake.hook = hook_commit
     scope = make_scope(tmp_path, fake)
@@ -610,7 +610,7 @@ def test_commit_transport_error_is_state_unknown_but_before_commit_keeps_code(tm
 
     def hook_stage(req, value, index, length):
         if req == 0x57:
-            raise scopelab.TransportError("USB device disconnected during control transfer")
+            raise oscilloagent.TransportError("USB device disconnected during control transfer")
         return None
     fake2.hook = hook_stage
     scope2 = make_scope(tmp_path / "pre", fake2)
@@ -638,7 +638,7 @@ def test_firmware_030_path_unchanged_and_read_only_schema(tmp_path):
     assert len(fake.calls_for(0x52)) == 1
 
     async def list_tools():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             return {t.name: t for t in (await client.list_tools()).tools}
     tools = asyncio.run(list_tools())
     cap_props = tools["scope_capture"].input_schema["properties"]
@@ -693,7 +693,7 @@ def test_invalid_single_capture_in_hold_is_repeated_with_arm(tmp_path):
 
 
 def test_limitations_of_0_4_name_the_measured_analog_limits():
-    import scopelab_mcp as m
+    import oscilloagent_mcp as m
     text = " ".join(m.limitations_for("0.4.0"))
     assert "overshoot" in text and "2-10 V/div" in text and "STORE_FULL" in text
     assert "overshoot" not in " ".join(m.limitations_for("0.3.0"))

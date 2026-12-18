@@ -1,6 +1,9 @@
-# ScopeLab v0.4.0 — Experimental Preview
+# OscilloAgent v0.4.1 — Experimental Preview
 
-ScopeLab turns the DSO201 (DSO Nano v1) pocket oscilloscope into an
+Open-source oscilloscope control for AI agents. Formerly **ScopeLab**
+(renamed in v0.4.1; see `RELEASE_NOTES.md` and "Former names" below).
+
+OscilloAgent turns the DSO201 (DSO Nano v1) pocket oscilloscope into an
 instrument that AI agents and scripts can use over USB. Version 0.4.0 adds a
 read-only USB capture protocol, recovery diagnostics and remote control of the
 oscilloscope settings with verified read-back to the firmware, plus a host
@@ -10,30 +13,34 @@ is required.
 
 ## Status: Experimental Preview
 
-This is the first public release, **v0.4.0 — Experimental Preview**.
+This is **v0.4.1 — Experimental Preview**, the rename release of v0.4.0. It
+changes names only; the firmware is unchanged.
 
-- Tested on one DSO201 (DSO Nano v1) with the firmware build that
-  `./scopelab build` reproduces byte for byte; results in `RELEASE_NOTES.md`.
-- `./scopelab backup` (read only) was tested on the device. The write
-  procedure (`./scopelab flash`, `./scopelab restore`) has **not been tested
+- Physically tested firmware: **0.4.0** (accepted on one DSO201 on 18 December
+  2026 under the former name ScopeLab). `./oscilloagent build` reproduces that
+  image byte for byte; results in `RELEASE_NOTES.md`. Host tools 0.4.1 were
+  tested with automated tests and with the device's read-only MCP access, not
+  in a new hardware acceptance.
+- `./oscilloagent backup` (read only) was tested on the device. The write
+  procedure (`./oscilloagent flash`, `./oscilloagent restore`) has **not been tested
   on a physical device**; during development the device was flashed with the
   developer's own tools, which are not part of this repository.
 - Supported platform: Linux on x86_64 with a recent glibc (tested on Arch
   Linux based CachyOS). Windows and macOS are not supported. Other Linux
   distributions are expected to work but are not tested.
 - Supported hardware: DSO201 / DSO Nano v1 (STM32F103, 128 KiB flash) with
-  the original bootloader. ScopeLab replaces both LIB and APP (they work only
+  the original bootloader. OscilloAgent replaces both LIB and APP (they work only
   together); the bootloader and settings are never written. Other models are
   not supported.
 
 ## Quick start (Linux)
 
 ```sh
-./scopelab check     # what is installed and what is missing
-./scopelab build DIR # build from your copy of the dso-firmware sources and verify
-./scopelab flash     # back up the oscilloscope, then flash ScopeLab 0.4.0
-./scopelab info      # show the firmware running on the oscilloscope
-./scopelab mcp       # MCP client configuration for this checkout
+./oscilloagent check     # what is installed and what is missing
+./oscilloagent build DIR # build from your copy of the dso-firmware sources and verify
+./oscilloagent flash     # back up the oscilloscope, then flash firmware 0.4.0
+./oscilloagent info      # show the firmware running on the oscilloscope
+./oscilloagent mcp       # MCP client configuration for this checkout
 ```
 
 Read `docs/SAFETY.md` first. `docs/INSTALL.md` explains each step,
@@ -42,7 +49,7 @@ connects agents.
 
 Get the firmware sources yourself (`git clone
 https://gitlab.com/dsonano/dso-firmware.git` and check out the commit named in
-`firmware/upstream.json`) or let `./scopelab build --download` fetch that
+`firmware/upstream.json`) or let `./oscilloagent build --download` fetch that
 commit from GitLab. Nothing is downloaded from the upstream project without
 `--download`. The ARM compiler (GCC, binutils, newlib: free software) is
 downloaded automatically unless you give your own.
@@ -52,11 +59,11 @@ downloaded automatically unless you give your own.
 The firmware is based on the BenF v3 firmware (LGPL-2.1-or-later) from the
 public [dso-firmware](https://gitlab.com/dsonano/dso-firmware) repository. That
 source tree also contains STMicroelectronics library files that carry no
-explicit license. ScopeLab does not redistribute those files, their text, or
-firmware binaries that contain them. Instead `./scopelab build` takes the pinned
+explicit license. OscilloAgent does not redistribute those files, their text, or
+firmware binaries that contain them. Instead `./oscilloagent build` takes the pinned
 upstream commit from a local copy you obtained (or, with `--download`, from its
 public location), checks every file by SHA256,
-applies the ScopeLab changes from `firmware/`, builds, and confirms the result
+applies the OscilloAgent changes from `firmware/`, builds, and confirms the result
 is byte-identical to the firmware accepted on the device. See
 `firmware/README.md` and `THIRD_PARTY.md`.
 
@@ -108,7 +115,25 @@ steps remain FAIL; see `RELEASE_NOTES.md` for details.
 - `THIRD_PARTY.md` — upstream components and their licenses.
 - `host/README.md`, `host/mcp-server/README.md`, `host/mcp-gateway/README.md`.
 
+## Former names (kept for compatibility)
+
+The project was published as ScopeLab v0.4.0. These identifiers keep the old
+name on purpose, because changing them would break the tested firmware, running
+installations or issued access tokens:
+
+| Identifier | Why it is kept |
+|---|---|
+| Firmware 0.4.0 sources and image: start screen text `ScopeLab 0.2.0` (LIB), macro `SCOPELAB_VERSION`, comments | Renaming changes the tested binary; renamed firmware needs its own release and device check |
+| DfuSe target name `ScopeLab 0.3.1` inside the DFU file | Part of the accepted DFU image hash |
+| USB lock file `.scopelab-mcp.lock` | CLI and MCP servers of 0.4.0 and 0.4.1 must exclude each other on the same device |
+| OAuth scopes `scopelab_read`, `scopelab_control` | Issued tokens and the published permission names |
+| Environment variables `SCOPELAB_*` | Still accepted when the matching `OSCILLOAGENT_*` variable is not set |
+
+Data directories moved from `~/.local/share/scopelab` and `~/.cache/scopelab`
+to `~/.local/share/oscilloagent` and `~/.cache/oscilloagent`. To keep earlier
+captures and backups, move the old directory to the new name.
+
 ## License
 
-ScopeLab is distributed under the GNU Lesser General Public License version
+OscilloAgent is distributed under the GNU Lesser General Public License version
 2.1 or later (`COPYING`), the license of the BenF v3 firmware it modifies.

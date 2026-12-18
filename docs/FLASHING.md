@@ -2,10 +2,10 @@
 
 ## Test status
 
-- `./scopelab backup` was tested on a physical DSO201 on 18 December 2026:
+- `./oscilloagent backup` was tested on a physical DSO201 on 18 December 2026:
   two full reads matched, the bootloader matched an earlier independent
-  backup, and LIB and APP matched the ScopeLab 0.4.0 build byte for byte.
-- `./scopelab flash` and `./scopelab restore` have **not been tested on a
+  backup, and LIB and APP matched the OscilloAgent 0.4.0 build byte for byte.
+- `./oscilloagent flash` and `./oscilloagent restore` have **not been tested on a
   physical device**. Their checks are covered by automated tests with a
   simulated `dfu-util` only. During development the device was flashed with
   the developer's own tools, which are not part of this repository.
@@ -27,7 +27,7 @@ the device connected until the tool reports PASS.
 2. Hold the Down button and power on the device.
 3. Connect USB while still holding Down until the device enters DFU mode.
 
-Check that `dfu-util -l` lists `0483:df11`. The ScopeLab flash tool uses
+Check that `dfu-util -l` lists `0483:df11`. The OscilloAgent flash tool uses
 `dfu-util -d 0483:df11 -a 0` and never uses mass erase, unprotect or force
 options.
 
@@ -41,7 +41,7 @@ options.
 - the device reports the DSO201 flash layout
   `@Internal Flash  /0x08000000/12*001Ka,116*001Kg`;
 - the bootloader (first 12 KiB) has the SHA256 of the bootloader of the
-  tested DSO201. Any other bootloader is refused: ScopeLab was not tested with
+  tested DSO201. Any other bootloader is refused: OscilloAgent was not tested with
   it;
 - a verified backup of the current flash was saved (two matching reads).
 
@@ -49,15 +49,15 @@ options.
 
 ## Flash map
 
-| Region | Address range | Written by ScopeLab |
+| Region | Address range | Written by OscilloAgent |
 |---|---|---|
 | Bootloader | `0x08000000-0x08004000` | never |
 | LIB | `0x08004000-0x0800C000` | `flash`, `restore` |
 | APP | `0x0800C000-0x0801F000` | `flash`, `restore` |
 | Settings | `0x0801F000-0x08020000` | never |
 
-ScopeLab replaces both LIB and APP: the ScopeLab APP works only with the
-ScopeLab LIB, and the BenF APP only with the BenF LIB. They are always
+OscilloAgent replaces both LIB and APP: the OscilloAgent APP works only with the
+OscilloAgent LIB, and the BenF APP only with the BenF LIB. They are always
 written and restored together. The exit code of `dfu-util` is not proof of
 success: only a read-back comparison decides PASS or FAIL.
 
@@ -66,23 +66,23 @@ success: only a read-back comparison decides PASS or FAIL.
 With the device in DFU mode:
 
 ```sh
-./scopelab backup
+./oscilloagent backup
 ```
 
 The tool reads the full 128 KiB flash twice, each time in two parts
 (`0x08000000`, 12 KiB and `0x08003000`, 116 KiB). Every read must succeed
 and have the expected length; if a read fails or the two reads differ, the
 backup fails and is discarded. A matching backup is stored in
-`~/.local/share/scopelab/backups/<UTC time>/` with `flash.bin` and
+`~/.local/share/oscilloagent/backups/<UTC time>/` with `flash.bin` and
 `SHA256SUMS`; the printed SHA256 identifies it.
 
-## Flash ScopeLab
+## Flash OscilloAgent
 
 ```sh
-./scopelab flash
+./oscilloagent flash
 ```
 
-This flashes `build/ScopeLab-0.4.0.dfu` (LIB and APP): run `./scopelab build`
+This flashes `build/OscilloAgent-0.4.0.dfu` (LIB and APP): run `./oscilloagent build`
 first. The flash tool accepts only this image, identified by its SHA256
 (`518dbc22...`, see below); any other file, including an APP-only image, is
 refused before anything is read or written. The tool also checks that the
@@ -96,7 +96,7 @@ exact `restore` command with the backup directory.
 ## Restore from a backup
 
 ```sh
-./scopelab restore BACKUP_DIR
+./oscilloagent restore BACKUP_DIR
 ```
 
 A backup is meant for the same device it was made on. Restore refuses to
@@ -119,28 +119,28 @@ directory of the backup taken just before the restore.
 
 ## Returning to the previous firmware
 
-Keep the backup made before flashing ScopeLab (`./scopelab flash` makes one
+Keep the backup made before flashing OscilloAgent (`./oscilloagent flash` makes one
 and prints its directory). To return to the previous firmware, for example
-BenF v3, run `./scopelab restore BACKUP_DIR` with that backup. It restores
+BenF v3, run `./oscilloagent restore BACKUP_DIR` with that backup. It restores
 LIB and APP together; the bootloader and settings are not written. Wait for
 `PASS` before disconnecting.
 
 ## Building the firmware
 
 ```sh
-./scopelab build DIR          # DIR: your copy of the dso-firmware sources
-./scopelab build --download   # or fetch the pinned commit from GitLab
+./oscilloagent build DIR          # DIR: your copy of the dso-firmware sources
+./oscilloagent build --download   # or fetch the pinned commit from GitLab
 ```
 
 The command takes the pinned public dso-firmware commit, checks every file by
-SHA256, applies the ScopeLab changes, builds LIB and APP and writes
-`build/ScopeLab-0.4.0.dfu`. It prints `PASS` only when everything is
+SHA256, applies the OscilloAgent changes, builds LIB and APP and writes
+`build/OscilloAgent-0.4.0.dfu`. It prints `PASS` only when everything is
 byte-identical to the accepted 0.4.0 firmware:
 
 - `dso-app.bin`: `2242cf472be1891f33d2fc5f957c01779d4ad60f7135d8cd69abff2ac5ccc81b`
   (APP accepted in the 0.4.0 acceptance)
 - `dso-lib.bin`: `fd38b60d56237e33889d43e3f09750a510236e33f7b744cf9a25004ac44bb949`
   (equal to the LIB read back from the accepted device)
-- `ScopeLab-0.4.0.dfu` (LIB+APP): `518dbc22a9aeff509536b60fd119da3dee8f8ce1085aeb99bd6201d3a066a4fc`
-- `ScopeLab-0.4.0-APP.dfu` (APP only, reference):
+- `OscilloAgent-0.4.0.dfu` (LIB+APP): `518dbc22a9aeff509536b60fd119da3dee8f8ce1085aeb99bd6201d3a066a4fc`
+- `OscilloAgent-0.4.0-APP.dfu` (APP only, reference):
   `0c46ce491e3e2a7065bc7f5307ea6fddd81b6f88085c03ef8c565eac9604fc2f`

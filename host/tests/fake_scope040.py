@@ -1,4 +1,4 @@
-"""Fake ScopeLab 0.4.0 device implementing requests 0x51..0x58.
+"""Fake OscilloAgent 0.4.0 device implementing requests 0x51..0x58.
 
 Reusable by host and MCP tests.  It follows the binding interface rules from
 2026-12-17_p4.0-interface.md for settings transactions, coupling rules and
@@ -10,11 +10,11 @@ import struct
 import threading
 import zlib
 
-import scopelab
+import oscilloagent
 
-OUTPUT_FREQUENCY_LABELS = scopelab.OUTPUT_FREQUENCY_LABELS
-SCAN_PSC = scopelab.SCAN_PSC
-SCAN_ARR = scopelab.SCAN_ARR
+OUTPUT_FREQUENCY_LABELS = oscilloagent.OUTPUT_FREQUENCY_LABELS
+SCAN_PSC = oscilloagent.SCAN_PSC
+SCAN_ARR = oscilloagent.SCAN_ARR
 
 CAPS_MAX = [3, 18, 21, 218, 218, 98, 1, 1, 1, 6122, 15, 7]
 CAPS_MIN_TAIL = [21, 21, 0, 22, 0, 0]  # ids 4,5,6,10,11,12
@@ -35,7 +35,7 @@ def _coupled_range(current_range, probe):
 
 
 def _ks_limit(tbi):
-    return scopelab.ks_limit(tbi)
+    return oscilloagent.ks_limit(tbi)
 
 
 def make_info(fw="0.4.0", readonly=0):
@@ -158,7 +158,7 @@ def make_capture(capture_id, values=None, samples=None, header_overrides=None):
         "sync_mode": values[0],
         "trigger_slope": values[6],
         "calibration_source": 0,
-        "microvolts_per_pixel": scopelab.V_SCALE[values[1]],
+        "microvolts_per_pixel": oscilloagent.V_SCALE[values[1]],
         "nanoseconds_per_pixel": 1000,
         "trigger_threshold1": 3000,
         "trigger_threshold2": 1000,
@@ -245,7 +245,7 @@ class FakeScope040:
 
     # -- introspection helpers ------------------------------------------
     def settings_raw(self):
-        return scopelab.parse_settings(self._settings_bytes())
+        return oscilloagent.parse_settings(self._settings_bytes())
 
     def values_dict(self):
         return {sid: self.values[sid - 1] for sid in range(1, 13)}
@@ -553,7 +553,7 @@ class FakeScope040:
             return b"\x00" * 16
         if self.stall_commit_ack:
             self.stall_commit_ack = False
-            raise scopelab.Stall()
+            raise oscilloagent.Stall()
         return ack
 
     def _handle_settings(self):
@@ -572,7 +572,7 @@ class FakeScope040:
 
     def _handle_capture(self, value, index, length):
         if self._capture_header is None or self.capture_state != 2:
-            raise scopelab.Stall()
+            raise oscilloagent.Stall()
         hb = self._capture_header
         data = self._capture_data
         id16 = struct.unpack_from("<I", hb, 8)[0] & 0xFFFF
@@ -582,7 +582,7 @@ class FakeScope040:
             return hb
         if value == id16 and 1 <= index <= 6:
             return data[(index - 1) * 1024:index * 1024]
-        raise scopelab.Stall()
+        raise oscilloagent.Stall()
 
     def control_in(self, request, value=0, index=0, length=0, timeout_ms=2000):
         with self._lock:
@@ -593,11 +593,11 @@ class FakeScope040:
                 return result
         if request == 0x51:
             if length != 64:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
             return self.info
         if request == 0x52:
             if length != 32:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
             last_id = self.capture_id if self.capture_id is not None else 0x10001
             return make_status(
                 capture_state=self.capture_state, scan_mode=self.scan_mode,
@@ -607,24 +607,24 @@ class FakeScope040:
         if request == 0x53:
             return self._handle_capture(value, index, length)
         if request == 0x54:
-            raise scopelab.Stall()
+            raise oscilloagent.Stall()
         if request == 0x55:
             if length != 64 or not self.control_enabled:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
             return self._handle_settings()
         if request == 0x56:
             if length != 64 or value != 0 or index != 0 or not self.control_enabled:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
             return self.caps
         if request == 0x57:
             if length != 16 or not self.control_enabled:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
             return self._handle_stage(value, index)
         if request == 0x58:
             if length != 16 or not self.control_enabled:
-                raise scopelab.Stall()
+                raise oscilloagent.Stall()
             return self._handle_commit(value, index)
-        raise scopelab.Stall()
+        raise oscilloagent.Stall()
 
     def close(self):
         pass

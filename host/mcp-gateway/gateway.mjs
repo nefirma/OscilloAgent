@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OAuth 2.1 gateway for the ScopeLab MCP server. Zero npm dependencies.
+// OAuth 2.1 gateway for the OscilloAgent MCP server. Zero npm dependencies.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import net from 'node:net';
@@ -14,7 +14,7 @@ const FAIL_WINDOW_MS = 900000, FAIL_PER_IP = 5, FAIL_GLOBAL = 20;
 const SCRYPT_MAX_ACTIVE = 2, SCRYPT_MAX_WAITING = 8;
 const DEFAULT_REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 const DEFAULT_ORIGINS = 'https://chatgpt.com,https://chat.openai.com';
-const DEFAULT_DB = '/var/lib/scopelab-mcp/oauth.sqlite3';
+const DEFAULT_DB = '/var/lib/oscilloagent-mcp/oauth.sqlite3';
 const LOG_FIELD_RE = /^[A-Za-z0-9_/]{1,64}$/;
 const FIELDS = ['client_id', 'redirect_uri', 'response_type', 'code_challenge',
   'code_challenge_method', 'resource', 'scope', 'state'];
@@ -47,53 +47,61 @@ function parseScrypt(text) {
   return salt.length < 8 || hash.length < 16 ? null : { N, r, p, salt, hash };
 }
 
+// OSCILLOAGENT_* settings; the former SCOPELAB_* names are still accepted.
+export function envValue(env, name) {
+  const v = env[name];
+  if (v !== undefined && v !== '') return v;
+  const legacy = name.startsWith('OSCILLOAGENT_') ? env['SCOPELAB_' + name.slice('OSCILLOAGENT_'.length)] : undefined;
+  return legacy === '' ? undefined : legacy;
+}
+
 export function loadConfig(env = process.env, { forServe = true } = {}) {
   const fail = (name) => { throw new ConfigError(name); };
-  const raw = (name, def) => { const v = env[name]; return v === undefined || v === '' ? def : v; };
-  const host = raw('SCOPELAB_HOST', '127.0.0.1');
-  if (!isLoopbackHost(host)) fail('SCOPELAB_HOST');
-  const portText = raw('SCOPELAB_PORT', '3120'), port = Number(portText);
-  if (!/^\d{1,5}$/.test(portText) || port < 1 || port > 65535) fail('SCOPELAB_PORT');
+  const raw = (name, def) => { const v = envValue(env, name); return v === undefined ? def : v; };
+  const host = raw('OSCILLOAGENT_HOST', '127.0.0.1');
+  if (!isLoopbackHost(host)) fail('OSCILLOAGENT_HOST');
+  const portText = raw('OSCILLOAGENT_PORT', '3120'), port = Number(portText);
+  if (!/^\d{1,5}$/.test(portText) || port < 1 || port > 65535) fail('OSCILLOAGENT_PORT');
   let upstream, controlUpstream = null, issuer, resource;
-  try { upstream = new URL(raw('SCOPELAB_UPSTREAM', 'http://127.0.0.1:3121/mcp')); } catch { fail('SCOPELAB_UPSTREAM'); }
+  try { upstream = new URL(raw('OSCILLOAGENT_UPSTREAM', 'http://127.0.0.1:3121/mcp')); } catch { fail('OSCILLOAGENT_UPSTREAM'); }
   if (upstream.protocol !== 'http:' || !isLoopbackHost(upstream.hostname) || upstream.username ||
-      upstream.password || upstream.search || upstream.hash) fail('SCOPELAB_UPSTREAM');
-  const controlRaw = raw('SCOPELAB_CONTROL_UPSTREAM', '');
+      upstream.password || upstream.search || upstream.hash) fail('OSCILLOAGENT_UPSTREAM');
+  const controlRaw = raw('OSCILLOAGENT_CONTROL_UPSTREAM', '');
   if (controlRaw !== '') {
-    try { controlUpstream = new URL(controlRaw); } catch { fail('SCOPELAB_CONTROL_UPSTREAM'); }
+    try { controlUpstream = new URL(controlRaw); } catch { fail('OSCILLOAGENT_CONTROL_UPSTREAM'); }
     if (controlUpstream.protocol !== 'http:' || !isLoopbackHost(controlUpstream.hostname) ||
         controlUpstream.username || controlUpstream.password || controlUpstream.search ||
-        controlUpstream.hash) fail('SCOPELAB_CONTROL_UPSTREAM');
+        controlUpstream.hash) fail('OSCILLOAGENT_CONTROL_UPSTREAM');
     /* both are loopback: the same port is the same server under another name */
-    if ((controlUpstream.port || '80') === (upstream.port || '80')) fail('SCOPELAB_CONTROL_UPSTREAM');
+    if ((controlUpstream.port || '80') === (upstream.port || '80')) fail('OSCILLOAGENT_CONTROL_UPSTREAM');
   }
-  try { issuer = new URL(raw('SCOPELAB_ISSUER', 'https://example.org/scopelab-oauth')); } catch { fail('SCOPELAB_ISSUER'); }
-  if (issuer.protocol !== 'https:' || issuer.search || issuer.hash) fail('SCOPELAB_ISSUER');
-  try { resource = new URL(raw('SCOPELAB_RESOURCE', 'https://example.org/scopelab-mcp')); } catch { fail('SCOPELAB_RESOURCE'); }
-  if (resource.protocol !== 'https:' || resource.search || resource.hash) fail('SCOPELAB_RESOURCE');
+  try { issuer = new URL(raw('OSCILLOAGENT_ISSUER', 'https://example.org/oscilloagent-oauth')); } catch { fail('OSCILLOAGENT_ISSUER'); }
+  if (issuer.protocol !== 'https:' || issuer.search || issuer.hash) fail('OSCILLOAGENT_ISSUER');
+  try { resource = new URL(raw('OSCILLOAGENT_RESOURCE', 'https://example.org/oscilloagent-mcp')); } catch { fail('OSCILLOAGENT_RESOURCE'); }
+  if (resource.protocol !== 'https:' || resource.search || resource.hash) fail('OSCILLOAGENT_RESOURCE');
   const issuerClean = issuer.toString().replace(/\/+$/, ''), resourceClean = resource.toString().replace(/\/+$/, '');
-  const clientId = raw('SCOPELAB_CLIENT_ID', 'scopelab-chatgpt');
-  if (!/^[A-Za-z0-9._-]{1,128}$/.test(clientId)) fail('SCOPELAB_CLIENT_ID');
+  const clientId = raw('OSCILLOAGENT_CLIENT_ID', 'oscilloagent-chatgpt');
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(clientId)) fail('OSCILLOAGENT_CLIENT_ID');
   const redirectUris = new Set();
-  for (const item of raw('SCOPELAB_REDIRECT_URIS', DEFAULT_REDIRECT).split(',').map((x) => x.trim()).filter(Boolean)) {
-    let u; try { u = new URL(item); } catch { fail('SCOPELAB_REDIRECT_URIS'); }
-    if (u.protocol !== 'https:') fail('SCOPELAB_REDIRECT_URIS');
+  for (const item of raw('OSCILLOAGENT_REDIRECT_URIS', DEFAULT_REDIRECT).split(',').map((x) => x.trim()).filter(Boolean)) {
+    let u; try { u = new URL(item); } catch { fail('OSCILLOAGENT_REDIRECT_URIS'); }
+    if (u.protocol !== 'https:') fail('OSCILLOAGENT_REDIRECT_URIS');
     redirectUris.add(item);
   }
-  if (!redirectUris.size) fail('SCOPELAB_REDIRECT_URIS');
+  if (!redirectUris.size) fail('OSCILLOAGENT_REDIRECT_URIS');
   const allowedOrigins = new Set();
-  for (const item of raw('SCOPELAB_ALLOWED_ORIGINS', DEFAULT_ORIGINS).split(',').map((x) => x.trim()).filter(Boolean)) {
-    let u; try { u = new URL(item); } catch { fail('SCOPELAB_ALLOWED_ORIGINS'); }
-    if (u.protocol !== 'https:' || u.origin !== item) fail('SCOPELAB_ALLOWED_ORIGINS');
+  for (const item of raw('OSCILLOAGENT_ALLOWED_ORIGINS', DEFAULT_ORIGINS).split(',').map((x) => x.trim()).filter(Boolean)) {
+    let u; try { u = new URL(item); } catch { fail('OSCILLOAGENT_ALLOWED_ORIGINS'); }
+    if (u.protocol !== 'https:' || u.origin !== item) fail('OSCILLOAGENT_ALLOWED_ORIGINS');
     allowedOrigins.add(item.toLowerCase());
   }
-  if (!allowedOrigins.size) fail('SCOPELAB_ALLOWED_ORIGINS');
-  const db = raw('SCOPELAB_DB', DEFAULT_DB);
-  if (typeof db !== 'string' || db.includes('\0')) fail('SCOPELAB_DB');
-  const secretHash = env.SCOPELAB_CLIENT_SECRET_SHA256;
-  if (typeof secretHash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(secretHash)) fail('SCOPELAB_CLIENT_SECRET_SHA256');
-  const ownerPassword = parseScrypt(env.SCOPELAB_OWNER_PASSWORD_SCRYPT);
-  if (!ownerPassword) fail('SCOPELAB_OWNER_PASSWORD_SCRYPT');
+  if (!allowedOrigins.size) fail('OSCILLOAGENT_ALLOWED_ORIGINS');
+  const db = raw('OSCILLOAGENT_DB', DEFAULT_DB);
+  if (typeof db !== 'string' || db.includes('\0')) fail('OSCILLOAGENT_DB');
+  const secretHash = envValue(env, 'OSCILLOAGENT_CLIENT_SECRET_SHA256');
+  if (typeof secretHash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(secretHash)) fail('OSCILLOAGENT_CLIENT_SECRET_SHA256');
+  const ownerPassword = parseScrypt(envValue(env, 'OSCILLOAGENT_OWNER_PASSWORD_SCRYPT'));
+  if (!ownerPassword) fail('OSCILLOAGENT_OWNER_PASSWORD_SCRYPT');
 
   const issuerUrl = new URL(issuerClean), resourceUrl = new URL(resourceClean);
   const issuerPath = issuerUrl.pathname.replace(/\/+$/, ''), resourcePath = resourceUrl.pathname.replace(/\/+$/, '');
@@ -175,10 +183,10 @@ function renderPasswordPage({ clientId, values, error, actionPath, redirectOrigi
       `<span>Allow the client to change oscilloscope settings and start captures. The client cannot change firmware or device memory.</span></label>`
     : '';
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<title>Sign in — ScopeLab MCP</title><style>body{font-family:system-ui,sans-serif;max-width:27rem;margin:4rem auto;padding:0 1rem;color:#111}` +
+    `<title>Sign in — OscilloAgent MCP</title><style>body{font-family:system-ui,sans-serif;max-width:27rem;margin:4rem auto;padding:0 1rem;color:#111}` +
     `label{display:block;margin:.9rem 0 .3rem}input[type=password]{width:100%;padding:.55rem;box-sizing:border-box}` +
     `button{margin-top:1.2rem;padding:.55rem 1.2rem}.error{color:#b00020}.muted{color:#555;font-size:.9rem}</style></head><body>` +
-    `<h1>Sign in to ScopeLab MCP</h1><p class="muted">Client: <strong>${esc(clientId)}</strong></p>` +
+    `<h1>Sign in to OscilloAgent MCP</h1><p class="muted">Client: <strong>${esc(clientId)}</strong></p>` +
     `${permission}${block}` +
     `<form method="post" action="${esc(actionPath)}">${hidden}${controlBox}<label for="password">Owner password</label>` +
     `<input id="password" type="password" name="password" autocomplete="current-password" autofocus required>` +
@@ -237,17 +245,17 @@ function validateAuthorize(params, config) {
 function makeErrorObject(code, role = 'read') {
   const control = role === 'control';
   const map = control ? {
-    LAPTOP_OFFLINE: ['the laptop running the ScopeLab control upstream is offline or the control SSH tunnel is not connected',
-      'Check that the laptop is online and scopelab-tunnel.service forwards control port 3122.'],
-    SCOPE_SERVER_DOWN: ['the ScopeLab control upstream server on the laptop closed the connection',
-      'Check scopelab-mcp-control.service on the laptop.'],
-    UPSTREAM_TIMEOUT: ['the ScopeLab control upstream did not send response headers in time',
+    LAPTOP_OFFLINE: ['the laptop running the OscilloAgent control upstream is offline or the control SSH tunnel is not connected',
+      'Check that the laptop is online and oscilloagent-tunnel.service forwards control port 3122.'],
+    SCOPE_SERVER_DOWN: ['the OscilloAgent control upstream server on the laptop closed the connection',
+      'Check oscilloagent-mcp-control.service on the laptop.'],
+    UPSTREAM_TIMEOUT: ['the OscilloAgent control upstream did not send response headers in time',
       'The control server may be busy with a capture; retry in a minute.'],
   } : {
     LAPTOP_OFFLINE: ['the laptop running the scope server is offline or the SSH tunnel is not connected',
-      'Check that the laptop is online and scopelab-tunnel.service is connected to the VPS.'],
+      'Check that the laptop is online and oscilloagent-tunnel.service is connected to the VPS.'],
     SCOPE_SERVER_DOWN: ['the scope MCP server on the laptop closed the connection',
-      'Check scopelab-mcp-http.service on the laptop.'],
+      'Check oscilloagent-mcp-http.service on the laptop.'],
     UPSTREAM_TIMEOUT: ['the scope server did not send response headers in time',
       'The device may be busy with a capture; retry in a minute.'],
   };
@@ -504,7 +512,7 @@ export function createGateway(config, options = {}) {
     if (creds.problem || !(await verifyClient(creds.clientId, creds.secret))) {
       ctx.outcome = 'invalid_client';
       return oauthJsonError(res, 401, 'invalid_client', 'OAuth client authentication failed.',
-        { ...noStore, 'WWW-Authenticate': 'Basic realm="scopelab-oauth"' });
+        { ...noStore, 'WWW-Authenticate': 'Basic realm="oscilloagent-oauth"' });
     }
     const grantType = String(form.grant_type ?? '');
     if (form.resource !== undefined && String(form.resource) !== config.resource) {
@@ -839,14 +847,14 @@ async function cmdInitSecrets() {
   const derived = await promisify(crypto.scrypt)(first, salt, 32, { N, r, p, maxmem: Math.max(32 * 1024 * 1024, 256 * N * r) });
   const scryptText = `scrypt$${N}$${r}$${p}$${salt.toString('base64url')}$${derived.toString('base64url')}`;
   const clientSecret = randomToken(32), secretHash = sha256Hex(clientSecret);
-  process.stdout.write('\n# Lines for /etc/scopelab-mcp.env:\n');
-  process.stdout.write(`SCOPELAB_CLIENT_SECRET_SHA256=${secretHash}\nSCOPELAB_OWNER_PASSWORD_SCRYPT=${scryptText}\n\n`);
+  process.stdout.write('\n# Lines for /etc/oscilloagent-mcp.env:\n');
+  process.stdout.write(`OSCILLOAGENT_CLIENT_SECRET_SHA256=${secretHash}\nOSCILLOAGENT_OWNER_PASSWORD_SCRYPT=${scryptText}\n\n`);
   process.stdout.write('# ChatGPT connector client secret (shown once; not stored on the server):\n');
   process.stdout.write(`${clientSecret}\n`);
 }
 
 function cmdRevokeAll(env) {
-  const dbPath = env.SCOPELAB_DB && env.SCOPELAB_DB !== '' ? env.SCOPELAB_DB : DEFAULT_DB;
+  const dbPath = envValue(env, 'OSCILLOAGENT_DB') ?? DEFAULT_DB;
   const db = openDb(dbPath);
   try {
     const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
@@ -890,7 +898,7 @@ async function main() {
     const gateway = createGateway(config);
     gateway.server.on('error', (err) => { process.stderr.write(`listen error: ${err.code || 'unknown'}\n`); process.exit(1); });
     gateway.server.listen(config.port, config.host, () => {
-      process.stdout.write(`scopelab-gateway listening on ${config.host}:${config.port}\n`);
+      process.stdout.write(`oscilloagent-gateway listening on ${config.host}:${config.port}\n`);
     });
     const shutdown = () => { gateway.close().then(() => process.exit(0)); };
     process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);

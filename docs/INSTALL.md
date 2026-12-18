@@ -1,8 +1,8 @@
-# Installing ScopeLab host tools
+# Installing OscilloAgent host tools
 
 ## Requirements
 
-ScopeLab is tested on Linux (x86_64). `./scopelab check` reports what is
+OscilloAgent is tested on Linux (x86_64). `./oscilloagent check` reports what is
 missing.
 
 - Python 3.10 or later, `make`, `tar`, `zstd`, `dfu-util`.
@@ -21,24 +21,24 @@ Get the firmware sources (commit in `firmware/upstream.json`):
 ```sh
 git clone https://gitlab.com/dsonano/dso-firmware.git
 git -C dso-firmware checkout 27c16b6777d2dfe9778c2a22eae7f26f4e8efc2a
-./scopelab build dso-firmware
+./oscilloagent build dso-firmware
 ```
 
-`./scopelab build --download` fetches the same commit from GitLab instead.
+`./oscilloagent build --download` fetches the same commit from GitLab instead.
 Without `--download` nothing is downloaded from the upstream project. Every
 upstream file is checked by SHA256 in both cases.
 
 On first use the build downloads the ARM compiler the accepted firmware was
 built with (arm-none-eabi-gcc 16.2.0, binutils 2.47, newlib 4.6.0.20260123):
 three free-software packages from the Arch Linux Archive, each checked by
-SHA256 (about 100 MB), kept in `~/.local/share/scopelab`. To use your own
+SHA256 (about 100 MB), kept in `~/.local/share/oscilloagent`. To use your own
 compiler instead, pass `--toolchain DIR` (below).
 
 The build prints `PASS` only when the result is byte-identical to the
 accepted firmware. To use another compiler, pass `--toolchain DIR` or set
-`SCOPELAB_TOOLCHAIN` to its root (the directory containing
+`OSCILLOAGENT_TOOLCHAIN` to its root (the directory containing
 `bin/arm-none-eabi-gcc`); a different compiler version normally gives
-`DIFFERENT`, and `./scopelab flash` refuses that build because it was not
+`DIFFERENT`, and `./oscilloagent flash` refuses that build because it was not
 tested on a device.
 
 The compiler packages are built for x86_64 Linux with a recent glibc. If the
@@ -47,10 +47,10 @@ distribution or a container with Arch Linux.
 
 ## udev rule
 
-Install `host/70-scopelab.rules` as root, then reload and trigger udev:
+Install `host/70-oscilloagent.rules` as root, then reload and trigger udev:
 
 ```sh
-sudo cp host/70-scopelab.rules /etc/udev/rules.d/
+sudo cp host/70-oscilloagent.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
@@ -62,8 +62,8 @@ Reconnect the oscilloscope after installing the rule.
 From the repository root:
 
 ```sh
-python3 host/scopelab.py list
-python3 host/scopelab.py info
+python3 host/oscilloagent.py list
+python3 host/oscilloagent.py info
 ```
 
 `info` should print the decoded INFO response (firmware version, protocol,
@@ -78,7 +78,7 @@ Using `uv`:
 ```sh
 cd host/mcp-server
 uv sync
-uv run scopelab_mcp.py --help
+uv run oscilloagent_mcp.py --help
 ```
 
 Using a plain virtual environment:
@@ -88,14 +88,14 @@ cd host/mcp-server
 python3 -m venv .venv
 . .venv/bin/activate
 pip install "mcp>=2.3,<3" matplotlib
-python scopelab_mcp.py --help
+python oscilloagent_mcp.py --help
 ```
 
 Run the server in stdio mode (the default) or HTTP loopback mode:
 
 ```sh
-uv run scopelab_mcp.py
-uv run scopelab_mcp.py --transport http --host 127.0.0.1 --port 8765
+uv run oscilloagent_mcp.py
+uv run oscilloagent_mcp.py --transport http --host 127.0.0.1 --port 8765
 ```
 
 Add `--control` to enable settings tools on firmware 0.4.0 or later. See

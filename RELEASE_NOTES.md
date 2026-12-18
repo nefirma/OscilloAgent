@@ -1,12 +1,38 @@
-# ScopeLab v0.4.0 — Experimental Preview
+# OscilloAgent release notes
+
+## v0.4.1 — Experimental Preview (rename)
+
+ScopeLab is now **OscilloAgent**: repository `nefirma/OscilloAgent`, CLI
+`./oscilloagent`, Python modules `oscilloagent` and `oscilloagent_mcp`,
+environment variables `OSCILLOAGENT_*`, MCP server name `oscilloagent`. The
+reason is that the name ScopeLab is used by several other projects.
+
+- Names only. No functional change in the host tools, the MCP server, the
+  gateway or the flash tool; MCP tool names (`scope_*`) and the USB protocol
+  are unchanged.
+- Firmware: unchanged. The physically tested firmware is **0.4.0**;
+  `./oscilloagent build` still produces the accepted image byte for byte
+  (BIN `2242cf47...`, LIB+APP DFU `518dbc22...`). The firmware keeps its
+  internal ScopeLab names (start screen, version macro).
+- Host/MCP server version 0.4.1. No new hardware acceptance: tested with the
+  automated tests and with read-only MCP access to the device.
+- Compatibility: former `SCOPELAB_*` environment variables are still
+  accepted; the USB lock file and the OAuth scope names keep their former
+  names (see "Former names" in `README.md`).
+- Data directories are now `~/.local/share/oscilloagent` and
+  `~/.cache/oscilloagent`.
+- All limitations of v0.4.0 below still apply.
+
+## v0.4.0 — Experimental Preview (published as ScopeLab)
+
 
 First public release. Experimental: tested on one device; the generic write
-procedure (`./scopelab flash` / `restore`) has not been tested on a physical
-device; `./scopelab backup` was tested on the device. Supported: Linux x86_64,
-DSO201 / DSO Nano v1 with the original bootloader. ScopeLab replaces LIB and
+procedure (`./oscilloagent flash` / `restore`) has not been tested on a physical
+device; `./oscilloagent backup` was tested on the device. Supported: Linux x86_64,
+DSO201 / DSO Nano v1 with the original bootloader. OscilloAgent replaces LIB and
 APP together.
 
-## Features
+### Features
 
 - Firmware 0.4.0 for the DSO201 with USB control transfers alongside the
   mass-storage interface:
@@ -18,9 +44,9 @@ APP together.
     first capture ID after a change, and a single-capture arm command;
   - settings safety fields: `input_window_v`, `measurement_ready`,
     `not_ready_reasons`.
-- Host CLI `host/scopelab.py`: list/info/status/diag/settings/limits/set/arm/
+- Host CLI `host/oscilloagent.py`: list/info/status/diag/settings/limits/set/arm/
   capture/convert, bin/json/csv/png output, shared USB lock.
-- MCP server `host/mcp-server/scopelab_mcp.py`: local stdio/HTTP server,
+- MCP server `host/mcp-server/oscilloagent_mcp.py`: local stdio/HTTP server,
   read-only by default, `--control` for settings tools; tools `scope_info`,
   `scope_status`, `scope_diagnostics`, `scope_capture`, `scope_get_samples`,
   `scope_measure`, plus `scope_get_settings`, `scope_set_settings`,
@@ -28,18 +54,18 @@ APP together.
 - Optional OAuth gateway `host/mcp-gateway/` for remote MCP access through a
   reverse SSH tunnel (off by default; templates and consent page in English).
 - Firmware distribution as changes to the public dso-firmware sources:
-  `./scopelab build DIR` (or `--download`) takes the pinned upstream commit, verifies every file,
-  applies the ScopeLab changes and confirms a byte-identical build of the
+  `./oscilloagent build DIR` (or `--download`) takes the pinned upstream commit, verifies every file,
+  applies the OscilloAgent changes and confirms a byte-identical build of the
   accepted firmware. No firmware image and no STMicroelectronics file is
   distributed (see `THIRD_PARTY.md`).
-- One entry point `./scopelab` (`check`, `build`, `backup`, `flash`,
-  `restore`, `info`, `mcp`); `tools/scopelab_flash.py` writes only LIB and APP (never the bootloader or
+- One entry point `./oscilloagent` (`check`, `build`, `backup`, `flash`,
+  `restore`, `info`, `mcp`); `tools/oscilloagent_flash.py` writes only LIB and APP (never the bootloader or
   settings) and
   decides PASS by read-back; `make_dfu.py`, `check_image.py`, `check_gaps.py`,
   `archive_captures.sh`.
 - Documentation: install, flashing, local MCP, safety, protocol.
 
-## Physical acceptance results
+### Physical acceptance results
 
 Physical acceptance of firmware 0.4.0 on a DSO201 on 18 December 2026
 (reviewer decision: accepted for operation with known limitations; firmware
@@ -65,7 +91,7 @@ not changed). Result: **11 PASS, 3 FAIL**. The three FAIL steps remain FAIL.
 In all steps the ADC and DMA fault counters, capture stalls and recovery
 episodes were 0.
 
-### The three FAIL steps
+#### The three FAIL steps
 
 - **7. Trigger.** A 6.5 V trigger level, above the signal, fired on the edge
   overshoot at x1 2 V/Div. The "trigger level above the signal" check is not
@@ -78,7 +104,7 @@ episodes were 0.
   `STORE_FULL`. Captures covered about 30 minutes; the second half was checked
   by state polling only.
 
-## Known limitations
+### Known limitations
 
 - Voltages are uncalibrated estimates (`calibration.trusted` is always false).
   Only x1 0.5 and 1 V/Div were accurate in acceptance; x1 2-10 V/Div and x10
@@ -104,11 +130,11 @@ episodes were 0.
 - On 2, 5 and 10 s/Div acceptance checks capture and levels only, not frequency.
 - The tested unit's battery is faulty: power on, reboot and flash only with the
   probe disconnected from any signal. An interrupted write can leave LIB and APP
-  incomplete; restore from backup (`./scopelab restore`).
+  incomplete; restore from backup (`./oscilloagent restore`).
 - The MCP server does not know what is connected to the input and does not
   forbid a dangerous range; check `input_window_v` before choosing a range.
 
-## Two-LLM experiment facts
+### Two-LLM experiment facts
 
 On 18 December 2026 the same known signal was measured by two agents in
 separate runs. Signal: an Arduino-based reference generator, 0/5 V square wave, nominal

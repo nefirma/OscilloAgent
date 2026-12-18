@@ -1,0 +1,15 @@
+[Unit]
+Description=OscilloAgent oscilloscope MCP HTTP server with control mode (loopback)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/oscilloagent/host/mcp-server
+# Same default capture store and USB lock as oscilloagent-mcp-http.service (no --store override).
+ExecStart=%h/oscilloagent/host/mcp-server/.venv/bin/python %h/oscilloagent/host/mcp-server/oscilloagent_mcp.py --transport http --host 127.0.0.1 --port 8766 --control
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

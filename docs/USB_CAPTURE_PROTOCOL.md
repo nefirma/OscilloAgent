@@ -1,4 +1,4 @@
-# ScopeLab USB capture protocol, version 1
+# OscilloAgent USB capture protocol, version 1
 
 Read-only access to the last complete ADC capture. All integers are little-endian.
 

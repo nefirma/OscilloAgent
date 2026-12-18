@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""ScopeLab P3: looks for lost samples in the whole capture (every 512 samples and at the buffer wrap). Signal: the scope's own generator (TIM4), which
+"""OscilloAgent P3: looks for lost samples in the whole capture (every 512 samples and at the buffer wrap). Signal: the scope's own generator (TIM4), which
 runs from the same clock as the ADC timer, so the phase of the edges is exact and a lost sample shifts it.
-Copyright (C) 2026 ScopeLab.
+Copyright (C) 2026 OscilloAgent.
 usage: check_gaps.py CAPTURE.bin [--fout HZ] [--external-clock]   default 10000 Hz
 The phase method is blind to losses that are a multiple of the signal period.
 In --external-clock mode the signal span (hi - lo, counts) is always printed.
@@ -23,11 +23,11 @@ sys.dont_write_bytecode = True
 
 _ROOT = Path(__file__).resolve().parents[1]
 _HOST = _ROOT / 'host'
-if not (_HOST / 'scopelab.py').is_file():
-    print('error: cannot find host/scopelab.py', file=sys.stderr)
+if not (_HOST / 'oscilloagent.py').is_file():
+    print('error: cannot find host/oscilloagent.py', file=sys.stderr)
     raise SystemExit(1)
 sys.path.insert(0, str(_HOST))
-import scopelab as cli
+import oscilloagent as cli
 
 # a sharp edge is seen up to one sample late, so the residuals of a good block spread over almost 1 sample
 FIT_TOLERANCE = 1.35
@@ -389,7 +389,7 @@ def main():
         h = cli.parse_header(raw[:128])
         adc, phys = cli.decode_samples(h, raw[128:])
         t = cli.timing_info(h)
-    except cli.ScopelabError as exc:
+    except cli.OscilloAgentError as exc:
         print(f'error: {exc}', file=sys.stderr)
         return 1
     if t['sample_rate_hz'] is None:

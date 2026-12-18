@@ -1,5 +1,5 @@
-# ScopeLab: tests for build_firmware.py (offline; the full build needs the upstream sources).
-# Copyright (C) 2026 ScopeLab. Distributed under the terms in COPYING.
+# OscilloAgent: tests for build_firmware.py (offline; the full build needs the upstream sources).
+# Copyright (C) 2026 OscilloAgent. Distributed under the terms in COPYING.
 import hashlib
 import json
 import subprocess
@@ -76,7 +76,7 @@ def test_check_dfu_accepts_only_the_accepted_hash(tmp_path):
 def test_repository_ships_no_text_without_a_known_license():
     """ST and Raisonance files have no explicit license: their text must not be shipped."""
     marks = ("STMicroelectronics", "MCD Application Team", "RAISONANCE", "STMICROELECTRONICS")
-    paths = [REPO / "firmware" / "patches" / "scopelab-0.4.0.patch",
+    paths = [REPO / "firmware" / "patches" / "firmware-0.4.0.patch",
              REPO / "firmware" / "restricted-edits.json",
              *(p for p in (REPO / "firmware" / "src").rglob("*") if p.is_file())]
     for p in paths:
@@ -84,7 +84,7 @@ def test_repository_ships_no_text_without_a_known_license():
         for m in marks:
             assert m not in text, (p, m)
     patched = {line[6:].strip() for line in
-               (REPO / "firmware" / "patches" / "scopelab-0.4.0.patch").read_text(encoding="latin-1").splitlines()
+               (REPO / "firmware" / "patches" / "firmware-0.4.0.patch").read_text(encoding="latin-1").splitlines()
                if line.startswith("+++ b/")}
     restricted = set(json.loads((REPO / "firmware" / "restricted-edits.json").read_text()))
     assert not patched & restricted
@@ -106,5 +106,5 @@ def test_compiler_download_with_wrong_sha256_is_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(bf.urllib.request, "urlopen", lambda url, timeout: Resp())
     with pytest.raises(bf.BuildError, match="SHA256 mismatch"):
         bf.install_toolchain()
-    assert not (tmp_path / "scopelab" / "toolchain-gcc-16.2.0").exists()
-    assert list((tmp_path / "scopelab" / "downloads").iterdir()) == []
+    assert not (tmp_path / "oscilloagent" / "toolchain-gcc-16.2.0").exists()
+    assert list((tmp_path / "oscilloagent" / "downloads").iterdir()) == []

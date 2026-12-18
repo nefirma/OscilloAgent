@@ -7,7 +7,7 @@ overload the ADC pin of the microcontroller.
 
 **No input voltage limit in this document is guaranteed safe.** The windows
 below are calculated, and only a 0-5 V signal was applied on the device.
-ScopeLab and its authors give no rated maximum input voltage for any range.
+OscilloAgent and its authors give no rated maximum input voltage for any range.
 
 ## Input voltages confirmed on the device
 
@@ -75,7 +75,7 @@ oscilloscope only with the probe disconnected from any signal. At power-on the
 device can sit on its most sensitive range for a few seconds; if the device
 reboots with a probe connected to a live signal, 5 V can reach a sensitive
 range. Disconnect USB only after a completed operation, and use
-`./scopelab restore` with a backup if a write was interrupted.
+`./oscilloagent restore` with a backup if a write was interrupted.
 
 ## Measured device limitations
 

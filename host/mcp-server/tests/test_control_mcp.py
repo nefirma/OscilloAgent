@@ -15,8 +15,8 @@ TESTS_DIR = HOST_DIR / "tests"
 sys.path.insert(0, str(MCP_DIR))
 sys.path.insert(0, str(HOST_DIR))
 sys.path.insert(0, str(TESTS_DIR))
-import scopelab  # noqa: E402
-import scopelab_mcp  # noqa: E402
+import oscilloagent  # noqa: E402
+import oscilloagent_mcp  # noqa: E402
 from fake_scope040 import FakeScope040  # noqa: E402
 from mcp import Client  # noqa: E402
 
@@ -41,7 +41,7 @@ class FakeClock:
 
 def make_scope(tmp_path, fake, control=True, clock=None, sleep=None,
                lock_path=..., **kw):
-    info = scopelab.parse_info(fake.info)
+    info = oscilloagent.parse_info(fake.info)
     transports = []
 
     def connect(**kwargs):
@@ -57,14 +57,14 @@ def make_scope(tmp_path, fake, control=True, clock=None, sleep=None,
     if sleep is not None:
         args["sleep"] = sleep
     args.update(kw)
-    scope = scopelab_mcp.Scope(tmp_path / "store", **args)
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", **args)
     scope._test_fakes = transports
     return scope
 
 
 def call(scope, tool, args=None):
     async def go():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             return await client.call_tool(tool, args or {})
     return asyncio.run(go())
 
@@ -82,7 +82,7 @@ def test_without_control_tool_list_is_031_and_set_fails(tmp_path):
     fake = FakeScope040()
     scope = make_scope(tmp_path, fake, control=False)
     async def list_tools():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             return (await client.list_tools()).tools
     tools = asyncio.run(list_tools())
     assert {t.name for t in tools} == OLD_TOOL_NAMES
@@ -104,7 +104,7 @@ def test_control_mode_tools_texts_annotations_and_capabilities(tmp_path):
     fake = FakeScope040()
     scope = make_scope(tmp_path, fake, control=True)
     async def describe():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             tools = (await client.list_tools()).tools
             return tools, client
     tools, _ = asyncio.run(describe())
@@ -133,7 +133,7 @@ def test_control_mode_tools_texts_annotations_and_capabilities(tmp_path):
     info = call(scope, "scope_info").structured_content
     assert info["capabilities"]["read_only"] is False
     assert info["capabilities"]["settings_change_over_mcp"] is True
-    instr = scopelab_mcp.CONTROL_INSTRUCTIONS.lower()
+    instr = oscilloagent_mcp.CONTROL_INSTRUCTIONS.lower()
     assert "scope_set_settings" in instr and "read-only" not in instr
 
 
@@ -141,17 +141,17 @@ def test_control_server_instructions_used_in_session(tmp_path):
     fake = FakeScope040()
     scope = make_scope(tmp_path, fake, control=True)
     async def init_instr():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             return client
     # the client exposes initialization result instructions via private attr if present
     # check at least that build_server does not use the read-only instructions
-    server = scopelab_mcp.build_server(scope)
-    assert server.instructions == scopelab_mcp.CONTROL_INSTRUCTIONS
+    server = oscilloagent_mcp.build_server(scope)
+    assert server.instructions == oscilloagent_mcp.CONTROL_INSTRUCTIONS
     assert "scope_arm" in server.instructions
     scope2 = make_scope(tmp_path / "ro", fake, control=False)
-    server2 = scopelab_mcp.build_server(scope2)
-    assert server2.instructions == scopelab_mcp.INSTRUCTIONS
-    assert len(scopelab_mcp.INSTRUCTIONS) <= 700
+    server2 = oscilloagent_mcp.build_server(scope2)
+    assert server2.instructions == oscilloagent_mcp.INSTRUCTIONS
+    assert len(oscilloagent_mcp.INSTRUCTIONS) <= 700
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +169,7 @@ def test_get_settings_shape_and_allowed(tmp_path):
     assert doc["transaction"]["state"] == "none"
     assert doc["adc_fault"] is None
     allowed = doc["allowed"]
-    assert allowed["time_base"] == scopelab.TIME_BASE_LABELS
+    assert allowed["time_base"] == oscilloagent.TIME_BASE_LABELS
     assert allowed["trigger_level_px"] == [21 + 10, 218 - 10]
     assert allowed["trigger_position_px"] == [-1000, 1000]
     # range index 6 (x1 1V/Div) = 40000 uV/px, V0=100
@@ -386,7 +386,7 @@ def test_old_ready_capture_never_returned_as_new_for_since(tmp_path):
     store = tmp_path / "store"
     if store.exists():
         assert [p for p in store.iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
     # equal or newer accepted
     fake.set_ready_capture(capture_id=0x00010002)
     res = call(scope, "scope_capture", {
@@ -504,10 +504,10 @@ def test_two_processes_one_lock_file_settings_busy(tmp_path):
     holder = (
         "import sys, time\n"
         "sys.path.insert(0, sys.argv[1])\n"
-        "import scopelab\n"
+        "import oscilloagent\n"
         "from pathlib import Path\n"
-        "scopelab.default_lock_path = lambda: Path(sys.argv[2])\n"
-        "with scopelab.usb_lock(path=sys.argv[2], timeout=2):\n"
+        "oscilloagent.default_lock_path = lambda: Path(sys.argv[2])\n"
+        "with oscilloagent.usb_lock(path=sys.argv[2], timeout=2):\n"
         "    print('locked', flush=True)\n"
         "    sys.stdin.read()\n"
     )
@@ -530,11 +530,11 @@ def test_two_processes_one_lock_file_settings_busy(tmp_path):
         script = (
             "import sys\n"
             "sys.path.insert(0, sys.argv[1])\n"
-            "import scopelab\n"
+            "import oscilloagent\n"
             "from pathlib import Path\n"
-            "scopelab.default_lock_path = lambda: Path(sys.argv[2])\n"
-            "scopelab.USB_LOCK_TIMEOUT = 0.2\n"
-            "sys.exit(scopelab.main(['set', 'mode=NORM']))\n"
+            "oscilloagent.default_lock_path = lambda: Path(sys.argv[2])\n"
+            "oscilloagent.USB_LOCK_TIMEOUT = 0.2\n"
+            "sys.exit(oscilloagent.main(['set', 'mode=NORM']))\n"
         )
         res2 = subprocess.run(
             [sys.executable, "-B", "-c", script, str(HOST_DIR), str(lock_path)],

@@ -1,17 +1,17 @@
-# ScopeLab host CLI
+# OscilloAgent host CLI
 
-`scopelab.py` reads the latest complete oscillogram from the ScopeLab
+`oscilloagent.py` reads the latest complete oscillogram from the OscilloAgent
 oscilloscope over USB (vendor control transfers, protocol
 `docs/USB_CAPTURE_PROTOCOL.md`) and saves raw data, metadata, CSV and PNG.
 Only Python 3 is required; PNG rendering uses matplotlib (imported lazily).
 
 ## Install the udev rule
 
-The rule `70-scopelab.rules` gives the user access to device 0483:5720.
+The rule `70-oscilloagent.rules` gives the user access to device 0483:5720.
 Installing it requires root:
 
 ```sh
-sudo cp host/70-scopelab.rules /etc/udev/rules.d/
+sudo cp host/70-oscilloagent.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
@@ -21,17 +21,17 @@ Then reconnect the oscilloscope.
 ## Commands
 
 ```sh
-python3 host/scopelab.py list                  # matching USB devices
-python3 host/scopelab.py info [--json]         # decoded INFO
-python3 host/scopelab.py status [--json]       # decoded STATUS
-python3 host/scopelab.py diag [--json]         # DIAG records: first and latest recovery episode
-python3 host/scopelab.py settings [--json]     # current settings (firmware 0.4.0+)
-python3 host/scopelab.py limits [--json]       # remote control capabilities/limits (0.4.0+)
-python3 host/scopelab.py set NAME=VALUE... [--expect-revision N] [--json]
-python3 host/scopelab.py arm [NAME=VALUE...] [--json]  # single capture: SING + RUN
-python3 host/scopelab.py capture [--out DIR] [--name NAME] [--timeout 10] \
+python3 host/oscilloagent.py list                  # matching USB devices
+python3 host/oscilloagent.py info [--json]         # decoded INFO
+python3 host/oscilloagent.py status [--json]       # decoded STATUS
+python3 host/oscilloagent.py diag [--json]         # DIAG records: first and latest recovery episode
+python3 host/oscilloagent.py settings [--json]     # current settings (firmware 0.4.0+)
+python3 host/oscilloagent.py limits [--json]       # remote control capabilities/limits (0.4.0+)
+python3 host/oscilloagent.py set NAME=VALUE... [--expect-revision N] [--json]
+python3 host/oscilloagent.py arm [NAME=VALUE...] [--json]  # single capture: SING + RUN
+python3 host/oscilloagent.py capture [--out DIR] [--name NAME] [--timeout 10] \
         [--min-id CAPTURE_ID] [--no-png] [--no-csv] [--note TEXT]
-python3 host/scopelab.py convert FILE.bin [...] [--out DIR] [--name NAME] \
+python3 host/oscilloagent.py convert FILE.bin [...] [--out DIR] [--name NAME] \
         [--no-png] [--no-csv] [--note TEXT]
 ```
 
@@ -68,14 +68,14 @@ The results of `settings`, `set` and `arm` also include `input_window_v`
 `set`/`arm` report `SETTINGS_STATE_UNKNOWN`: settings may have been applied —
 check them with the `settings` command.
 
-The input-window functions in `host/scopelab.py` are the single source of
+The input-window functions in `host/oscilloagent.py` are the single source of
 truth for the input: `connector_counts_per_volt`, `zero_adc_code`,
 `input_window_volts` and `displayed_volts_per_connector_volt` from `KM_TABLE`
 in `Menu.c`. The window is defined at the input connector (not at the probe);
 the x10 setting does not attenuate, and beyond the window the amplifier drives
 the ADC input out of range and can overload it.
 
-If several ScopeLab devices are found, specify `--device BUS:DEV`.
+If several OscilloAgent devices are found, specify `--device BUS:DEV`.
 
 Commands that open the device (`list`, `info`, `status`, `diag`, `capture`,
 `settings`, `limits`, `set`, `arm`) use the same USB lock file as the MCP
@@ -87,7 +87,7 @@ the lock (details in `--help`).
 ## Files
 
 - `NAME.bin` — 128-byte header and 6144 bytes of data, exactly as received.
-- `NAME.json` — `format: scopelab-capture-1`: raw header (fields and register
+- `NAME.json` — `format: oscilloagent-capture-1`: raw header (fields and register
   hex), host time with UTC offset, firmware (`null` in `convert`), SHA-256 of
   the `.bin` file, ADC statistics, timing, continuity, trigger, ranges,
   calibration, flags and warnings.

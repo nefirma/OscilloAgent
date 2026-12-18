@@ -5,7 +5,7 @@
 # STORE-archive/<time>/ on the same disk. Nothing is deleted.
 set -eu
 MAX=2000; WARN=1800
-cmd=${1:-check}; keep=${2:-200}; store=${3:-$HOME/.local/share/scopelab/captures}
+cmd=${1:-check}; keep=${2:-200}; store=${3:-$HOME/.local/share/oscilloagent/captures}
 [ -d "$store" ] || { echo "No capture store: $store"; exit 1; }
 list() { find "$store" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended \
   -regex '.*/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}' -printf '%f\n' | sort; }

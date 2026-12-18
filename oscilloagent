@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# ScopeLab: one entry point for checking, building, flashing and connecting.
-# Copyright (C) 2026 ScopeLab. Distributed under the terms in COPYING.
+# OscilloAgent: one entry point for checking, building, flashing and connecting.
+# Copyright (C) 2026 OscilloAgent. Distributed under the terms in COPYING.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
-DFU=build/ScopeLab-0.4.0.dfu
+DFU=build/OscilloAgent-0.4.0.dfu
 
 need() { command -v "$1" >/dev/null 2>&1; }
 
@@ -13,29 +13,29 @@ check() {
         if need "$t"; then echo "OK      $t"; else echo "MISSING $t"; missing=1; fi
     done
     if need uv; then echo "OK      uv"; else echo "MISSING uv (needed only for the MCP server)"; fi
-    if [ -e /etc/udev/rules.d/70-scopelab.rules ]; then echo "OK      udev rule"
-    else echo "MISSING udev rule: sudo cp host/70-scopelab.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules"; fi
-    [ $missing = 0 ] && echo "Ready. The ARM compiler is downloaded by ./scopelab build."
+    if [ -e /etc/udev/rules.d/70-oscilloagent.rules ]; then echo "OK      udev rule"
+    else echo "MISSING udev rule: sudo cp host/70-oscilloagent.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules"; fi
+    [ $missing = 0 ] && echo "Ready. The ARM compiler is downloaded by ./oscilloagent build."
     return $missing
 }
 
 case "${1:-help}" in
     check) check ;;
     build) shift; exec python3 tools/build_firmware.py "$@" ;;
-    backup) exec python3 tools/scopelab_flash.py backup ;;
+    backup) exec python3 tools/oscilloagent_flash.py backup ;;
     flash)
         python3 tools/build_firmware.py --check-dfu "$DFU" || {
-            echo "Run ./scopelab build first; only the accepted 0.4.0 build is flashed by this command."; exit 1; }
-        exec python3 tools/scopelab_flash.py flash "$DFU" ;;
-    restore) shift; exec python3 tools/scopelab_flash.py restore "$@" ;;
-    info) exec python3 host/scopelab.py info ;;
+            echo "Run ./oscilloagent build first; only the accepted 0.4.0 build is flashed by this command."; exit 1; }
+        exec python3 tools/oscilloagent_flash.py flash "$DFU" ;;
+    restore) shift; exec python3 tools/oscilloagent_flash.py restore "$@" ;;
+    info) exec python3 host/oscilloagent.py info ;;
     mcp)
         cat <<J
 {
   "mcpServers": {
-    "scopelab": {
+    "oscilloagent": {
       "command": "uv",
-      "args": ["run", "--directory", "$PWD/host/mcp-server", "scopelab_mcp.py"]
+      "args": ["run", "--directory", "$PWD/host/mcp-server", "oscilloagent_mcp.py"]
     }
   }
 }
@@ -43,7 +43,7 @@ J
         ;;
     *)
         cat <<H
-usage: ./scopelab COMMAND
+usage: ./oscilloagent COMMAND
   check            check that the required programs are installed
   build DIR        build from your dso-firmware sources in DIR and verify
   build --download same, fetching the pinned sources from GitLab

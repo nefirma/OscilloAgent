@@ -11,7 +11,7 @@ TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 import make_dfu  # noqa: E402
 
-TOOL = TOOLS / "scopelab_flash.py"
+TOOL = TOOLS / "oscilloagent_flash.py"
 FULL_BASE, FULL_SIZE = 0x08000000, 131072
 APP_BASE, APP_END = 0x0800C000, 0x0801F000
 LIB_BASE = 0x08004000
@@ -108,7 +108,7 @@ def env(tmp_path):
 HARNESS = r'''
 import json, os, sys
 sys.path.insert(0, sys.argv[1])
-import scopelab_flash as sf
+import oscilloagent_flash as sf
 for h in json.loads(os.environ.get("TEST_ALLOWED_IMAGES", "[]")):
     sf.ALLOWED_IMAGES[h] = "test image"
 for h in json.loads(os.environ.get("TEST_BOOTLOADERS", "[]")):
@@ -137,7 +137,7 @@ def make_image(tmp_path, addr, payload, name="app.dfu"):
 
 
 def backups(env):
-    root = env["home"] / ".local/share/scopelab/backups"
+    root = env["home"] / ".local/share/oscilloagent/backups"
     return sorted(p for p in root.iterdir() if p.is_dir()) if root.exists() else []
 
 
@@ -283,7 +283,7 @@ def test_flash_refuses_image_that_is_not_the_release(env):
     image = flash_image(env)
     res = run(env, ["flash", image], input_text="FLASH\n")
     assert res.returncode == 1
-    assert "not the verified ScopeLab 0.4.0" in res.stdout, res.stdout
+    assert "not the verified OscilloAgent 0.4.0" in res.stdout, res.stdout
     assert writes(env) == [] and backups(env) == []
 
 
@@ -293,10 +293,10 @@ def test_flash_refuses_the_app_only_release_dfu(env):
     res = run(env, ["flash", image], input_text="FLASH\n", real_tool=True)
     assert res.returncode == 1
     assert "not the verified" in res.stdout
-    import scopelab_flash as sf
+    import oscilloagent_flash as sf
     import build_firmware as bf
-    assert set(sf.ALLOWED_IMAGES) == {bf.ACCEPTED["ScopeLab-0.4.0.dfu"]}
-    assert bf.ACCEPTED["ScopeLab-0.4.0-APP.dfu"] not in sf.ALLOWED_IMAGES
+    assert set(sf.ALLOWED_IMAGES) == {bf.ACCEPTED["OscilloAgent-0.4.0.dfu"]}
+    assert bf.ACCEPTED["OscilloAgent-0.4.0-APP.dfu"] not in sf.ALLOWED_IMAGES
 
 
 def test_two_dfu_devices_are_refused(env):

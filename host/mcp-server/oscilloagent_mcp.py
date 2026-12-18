@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal MCP server for the physical ScopeLab DSO201 oscilloscope."""
+"""Minimal MCP server for the physical OscilloAgent DSO201 oscilloscope."""
 from __future__ import annotations
 
 import argparse
@@ -28,17 +28,17 @@ from mcp_types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 from pydantic import Field
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import scopelab  # noqa: E402
+import oscilloagent  # noqa: E402
 from scope_analysis import measure  # noqa: E402
 
-SERVER_VERSION = "0.4.0"
+SERVER_VERSION = "0.4.1"
 CAPTURE_ID_RE = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}")
 MAX_CAPTURES = 2000
 ALLOWED_HOSTS = ("127.0.0.1", "localhost", "::1")
 _DEFAULT = object()
 PNG_WARNING = "PNG rendering failed; the capture was saved without an image."
 INSTRUCTIONS = (
-    "ScopeLab MCP server for a physical DSO201 over USB, read-only. "
+    "OscilloAgent MCP server for a physical DSO201 over USB, read-only. "
     "Tools: scope_info, scope_status, scope_capture (USB snapshot+PNG; "
     "cycle='new' waits for a newer/triggered ADC cycle), scope_get_samples "
     "(stored ADC/time/uncalibrated volts), scope_measure (measurements, UART). "
@@ -58,7 +58,7 @@ CONTROL_CAPABILITIES = {
                       "runs with --control; firmware 0.4.0 or later is required."),
 }
 CONTROL_INSTRUCTIONS = (
-    "ScopeLab MCP server for a physical DSO201 over USB, control mode ON "
+    "OscilloAgent MCP server for a physical DSO201 over USB, control mode ON "
     "(--control): scope_get_settings, scope_set_settings and scope_arm change "
     "settings with verified read-back. Use scope_info, scope_status, "
     "scope_capture (pass since_capture_id and expected_revision from settings; "
@@ -131,44 +131,44 @@ def _raise_mapped(exc: BaseException, *, storing: bool = False) -> None:
     if storing and isinstance(exc, OSError):
         _fail("STORE_ERROR", "failed to store the capture",
               "Check free space and permissions of the store directory.")
-    if isinstance(exc, scopelab.SettingsRejected):
+    if isinstance(exc, oscilloagent.SettingsRejected):
         code = "SETTINGS_CONFLICT" if exc.code == 6 else "SETTINGS_REJECTED"
         _fail(code, str(exc),
               "Read scope_get_settings and retry with current values or revision.",
               parameter=exc.parameter, reason=exc.reason, rejection_code=exc.code)
-    if isinstance(exc, scopelab.SettingsUnverified):
+    if isinstance(exc, oscilloagent.SettingsUnverified):
         _fail("SETTINGS_UNVERIFIED", str(exc),
               "Retry; if it persists, check the USB connection and firmware.",
               )
-    if isinstance(exc, scopelab.SettingsStateUnknown):
+    if isinstance(exc, oscilloagent.SettingsStateUnknown):
         _fail("SETTINGS_STATE_UNKNOWN", str(exc),
               "Read scope_get_settings to see whether the settings were applied.")
-    if isinstance(exc, scopelab.AdcFault):
+    if isinstance(exc, oscilloagent.AdcFault):
         _fail("ADC_FAULT", str(exc),
               "Run scope_diagnostics, wait for the ADC recovery to finish, then retry.",
               scan_error=exc.scan_error, recovery_level=exc.recovery_level)
-    if isinstance(exc, scopelab.UnsupportedFirmware):
+    if isinstance(exc, oscilloagent.UnsupportedFirmware):
         _fail("UNSUPPORTED_FIRMWARE", str(exc),
               "Firmware 0.4.0 or later is required for remote control.")
-    if isinstance(exc, scopelab.InvalidSetting):
+    if isinstance(exc, oscilloagent.InvalidSetting):
         _fail("INVALID_SETTING", str(exc),
               "Check scope_get_settings allowed values and parameter types.")
-    if isinstance(exc, scopelab.AccessDenied):
-        _fail("ACCESS_DENIED", str(exc), "Install host/70-scopelab.rules as root and reconnect the oscilloscope.")
-    if isinstance(exc, scopelab.DeviceError):
+    if isinstance(exc, oscilloagent.AccessDenied):
+        _fail("ACCESS_DENIED", str(exc), "Install host/70-oscilloagent.rules as root and reconnect the oscilloscope.")
+    if isinstance(exc, oscilloagent.DeviceError):
         _fail("DEVICE_NOT_FOUND", str(exc), "Check that the oscilloscope is connected and powered on.")
-    if isinstance(exc, scopelab.UsageError):
-        _fail("MULTIPLE_DEVICES", str(exc), "Disconnect all but one ScopeLab oscilloscope and retry.")
-    if isinstance(exc, scopelab.TransportError):
+    if isinstance(exc, oscilloagent.UsageError):
+        _fail("MULTIPLE_DEVICES", str(exc), "Disconnect all but one OscilloAgent oscilloscope and retry.")
+    if isinstance(exc, oscilloagent.TransportError):
         _fail("USB_DISCONNECTED_OR_TIMEOUT", str(exc), "Reconnect the oscilloscope and retry.")
-    if isinstance(exc, scopelab.NotReady):
+    if isinstance(exc, oscilloagent.NotReady):
         _fail("NOT_READY", str(exc), "Capture is not ready; adjust trigger/HOLD or wait and retry.")
-    if isinstance(exc, (scopelab.IntegrityError, scopelab.ProtocolError)):
+    if isinstance(exc, (oscilloagent.IntegrityError, oscilloagent.ProtocolError)):
         _fail("INTEGRITY", str(exc), "Retry the capture; if it persists, check the USB connection.")
-    if isinstance(exc, scopelab.Stall):
+    if isinstance(exc, oscilloagent.Stall):
         _fail("PROTOCOL", "device answered a control request with STALL",
               "Retry; check that firmware and host protocol match.")
-    if isinstance(exc, scopelab.Busy):
+    if isinstance(exc, oscilloagent.Busy):
         _fail("BUSY", str(exc),
               "Wait for the other server or capture to finish and retry.")
     raise exc
@@ -183,7 +183,7 @@ def compute_statistics(header: dict, adc: list[int], timing: dict,
                 "adc_stdev": None, "count_at_0": None, "count_at_4095": None,
                 "volts_est_min": None, "volts_est_max": None, "volts_est_mean": None,
                 "edges": None, "edges_reason": "no valid samples"}
-    volts = [scopelab.volts_estimate(v, header) for v in adc]
+    volts = [oscilloagent.volts_estimate(v, header) for v in adc]
     amin, amax = min(adc), max(adc)
     out: dict[str, Any] = {
         "adc_min": amin, "adc_max": amax, "adc_mean": statistics.mean(adc),
@@ -296,9 +296,9 @@ class Scope:
                  clock=time.monotonic, sleep=time.sleep, busy_timeout: float = 10.0,
                  lock_path=None, control: bool = False):
         if connect is _DEFAULT:
-            connect = scopelab.connect_device
+            connect = oscilloagent.connect_device
         if origin is _DEFAULT:
-            if connect is not scopelab.connect_device:
+            if connect is not oscilloagent.connect_device:
                 raise ValueError("origin must be passed explicitly when connect is overridden")
             origin = "physical_usb"
         self.store_dir = Path(store_dir)
@@ -322,7 +322,7 @@ class Scope:
     def _lock_path(self) -> Path:
         if self._lock_path_override is not None:
             return self._lock_path_override
-        return Path(scopelab.default_lock_path())
+        return Path(oscilloagent.default_lock_path())
 
     @contextlib.contextmanager
     def _locks(self):
@@ -342,12 +342,12 @@ class Scope:
             remaining = max(0.0, deadline - self.clock())
             with contextlib.ExitStack() as stack:
                 try:   # only the lock itself: errors of the USB session keep their own codes
-                    stack.enter_context(scopelab.usb_lock(
+                    stack.enter_context(oscilloagent.usb_lock(
                         self._lock_path(), timeout=remaining, clock=self.clock,
                         sleep=self.sleep,
                         busy_message=("oscilloscope is busy: another process holds "
                                       "the USB lock")))
-                except scopelab.Busy as exc:
+                except oscilloagent.Busy as exc:
                     _fail("BUSY", str(exc),
                           "Wait for the other server or capture to finish and retry.")
                 except OSError as exc:
@@ -384,21 +384,21 @@ class Scope:
 
     def status(self) -> dict[str, Any]:
         with self._usb_session() as (tr, _info):
-            st = scopelab.parse_status(tr.control_in(scopelab.STATUS_REQUEST, 0, 0, 32))
+            st = oscilloagent.parse_status(tr.control_in(oscilloagent.STATUS_REQUEST, 0, 0, 32))
         tbi, vri = st["time_base_index"], st["voltage_range_index"]
         st["time_base_label"] = (
-            scopelab.TIME_BASE_LABELS[tbi] if 0 <= tbi < len(scopelab.TIME_BASE_LABELS) else None)
+            oscilloagent.TIME_BASE_LABELS[tbi] if 0 <= tbi < len(oscilloagent.TIME_BASE_LABELS) else None)
         st["voltage_range_label"] = (
-            scopelab.VOLTAGE_RANGE_LABELS[vri]
-            if 0 <= vri < len(scopelab.VOLTAGE_RANGE_LABELS) else None)
+            oscilloagent.VOLTAGE_RANGE_LABELS[vri]
+            if 0 <= vri < len(oscilloagent.VOLTAGE_RANGE_LABELS) else None)
         st["read_at"] = _utc_now()
         st["source"] = self.origin
         return st
 
     def diagnostics(self) -> dict[str, Any]:
         with self._usb_session() as (tr, info):
-            first = scopelab.read_diag(tr, 0)
-            latest = scopelab.read_diag(tr, 1)
+            first = oscilloagent.read_diag(tr, 0)
+            latest = oscilloagent.read_diag(tr, 1)
         fw = info.get("firmware_version")
         supported = first is not None or latest is not None
         answer: dict[str, Any] = {
@@ -453,7 +453,7 @@ class Scope:
 
     def _read_cycle(self, tr, before: dict, cycle: str, timeout_s: float):
         if cycle == "any":
-            cap = scopelab.read_capture(tr, timeout=timeout_s, sleep=self.sleep, clock=self.clock)
+            cap = oscilloagent.read_capture(tr, timeout=timeout_s, sleep=self.sleep, clock=self.clock)
             cid = cap.header["capture_id"]
             if cid > before["capture_id"]:
                 adc_cycle = "started_after_request"
@@ -473,7 +473,7 @@ class Scope:
             if remaining <= 0:
                 _fail("NOT_READY", "no new capture started before the timeout",
                       self._trigger_hint())
-            cap = scopelab.read_capture(tr, timeout=remaining, sleep=self.sleep, clock=self.clock)
+            cap = oscilloagent.read_capture(tr, timeout=remaining, sleep=self.sleep, clock=self.clock)
             cid = cap.header["capture_id"]
             if cid > before["capture_id"]:
                 return cap, "started_after_request"
@@ -486,9 +486,9 @@ class Scope:
             self.sleep(1.2)
 
     def _require_settings(self, tr, info):
-        st = scopelab.read_settings(tr)
+        st = oscilloagent.read_settings(tr)
         if st is None:
-            raise scopelab.UnsupportedFirmware(
+            raise oscilloagent.UnsupportedFirmware(
                 f"remote control not supported by firmware "
                 f"{info.get('firmware_version')}")
         return st
@@ -496,10 +496,10 @@ class Scope:
     def get_settings(self) -> dict[str, Any]:
         with self._usb_session() as (tr, info):
             st = self._require_settings(tr, info)
-        doc = scopelab.settings_document(st)
+        doc = oscilloagent.settings_document(st)
         doc["source_ipc"] = self.origin
         doc["read_at"] = _utc_now()
-        doc["allowed"] = scopelab.allowed_values_for(st["settings"])
+        doc["allowed"] = oscilloagent.allowed_values_for(st["settings"])
         return doc
 
     def _finish_settings_result(self, result: dict[str, Any]) -> dict[str, Any]:
@@ -537,7 +537,7 @@ class Scope:
         with self._usb_session() as (tr, info):
             self._require_settings(tr, info)
             try:
-                result = scopelab.apply_settings(
+                result = oscilloagent.apply_settings(
                     tr, changes, expected_revision=expected_revision,
                     sleep=self.sleep, clock=self.clock)
             except Exception as exc:
@@ -549,7 +549,7 @@ class Scope:
         with self._usb_session() as (tr, info):
             self._require_settings(tr, info)
             try:
-                result = scopelab.apply_settings(
+                result = oscilloagent.apply_settings(
                     tr, changes, action=1, expected_revision=expected_revision,
                     sleep=self.sleep, clock=self.clock)
             except Exception as exc:
@@ -561,9 +561,9 @@ class Scope:
                 expected_revision: int | None = None) -> CallToolResult:
         if since_capture_id is not None:
             if isinstance(since_capture_id, bool) or not isinstance(since_capture_id, int):
-                raise scopelab.InvalidSetting("since_capture_id must be an integer")
+                raise oscilloagent.InvalidSetting("since_capture_id must be an integer")
             if not 0 <= since_capture_id <= 0xFFFFFFFF:
-                raise scopelab.InvalidSetting("since_capture_id must be 0..4294967295")
+                raise oscilloagent.InvalidSetting("since_capture_id must be 0..4294967295")
             if timeout_s > 60:
                 _fail("INVALID_SETTING", "timeout_s must be at most 60 seconds",
                       "Use timeout_s between 1 and 60.")
@@ -575,7 +575,7 @@ class Scope:
             if (isinstance(expected_revision, bool)
                     or not isinstance(expected_revision, int)
                     or not 0 <= expected_revision <= 65535):
-                raise scopelab.InvalidSetting(
+                raise oscilloagent.InvalidSetting(
                     "expected_revision must be an integer 0..65535")
         if self._count_captures() >= MAX_CAPTURES:
             _fail("STORE_FULL", f"the capture store already holds {MAX_CAPTURES} captures",
@@ -587,12 +587,12 @@ class Scope:
         with self._usb_session() as (tr, info):
             fw = info.get("firmware_version")
             modern = _firmware_at_least(fw, (0, 4, 0))
-            before = scopelab.parse_status(tr.control_in(scopelab.STATUS_REQUEST, 0, 0, 32))
+            before = oscilloagent.parse_status(tr.control_in(oscilloagent.STATUS_REQUEST, 0, 0, 32))
             if expected_revision is not None and not modern:
-                raise scopelab.UnsupportedFirmware(
+                raise oscilloagent.UnsupportedFirmware(
                     f"firmware {fw} does not report a settings revision")
             if modern:
-                settings_before = scopelab.read_settings_required(tr)
+                settings_before = oscilloagent.read_settings_required(tr)
                 if expected_revision is not None:
                     rb = settings_before["revision"]
                     if rb != expected_revision:
@@ -604,7 +604,7 @@ class Scope:
                             and settings_before["settings"]["mode"] == "SING"
                             and settings_before["settings"]["run"] == "HOLD")
                         if not finished_sing:
-                            raise scopelab.SettingsRejected(
+                            raise oscilloagent.SettingsRejected(
                                 6, message=(
                                     f"settings rejected (code 6): revision differs "
                                     f"(device {rb}, expected {expected_revision}); "
@@ -618,7 +618,7 @@ class Scope:
                           "device is in HOLD and holds no capture for these settings",
                           self._hold_hint())
                 if (before["run_hold"] == 1 and before["capture_state"] == 2
-                        and scopelab._capture_id_before(before["capture_id"],
+                        and oscilloagent._capture_id_before(before["capture_id"],
                                                         since_capture_id)):
                     _fail("DEVICE_IN_HOLD",
                           f"device is in HOLD with capture ID {before['capture_id']}; "
@@ -626,17 +626,17 @@ class Scope:
                           self._hold_hint())
 
             def check_adc_fault():
-                st_now = scopelab.read_settings_required(tr)
+                st_now = oscilloagent.read_settings_required(tr)
                 if st_now["scan_error"] or st_now["recovery_level"]:
-                    raise scopelab.AdcFault(st_now["scan_error"],
+                    raise oscilloagent.AdcFault(st_now["scan_error"],
                                             st_now["recovery_level"])
 
             if since_capture_id is not None:
                 try:
-                    cap = scopelab.read_capture(
+                    cap = oscilloagent.read_capture(
                         tr, timeout=timeout_s, sleep=self.sleep, clock=self.clock,
                         min_capture_id=since_capture_id)
-                except scopelab.NotReady as exc:
+                except oscilloagent.NotReady as exc:
                     if modern:
                         check_adc_fault()
                     full_s = None
@@ -647,7 +647,7 @@ class Scope:
                     if full_s is None:
                         tbi = before["time_base_index"]
                         try:
-                            full_s = scopelab.time_base_full_buffer_s(tbi)
+                            full_s = oscilloagent.time_base_full_buffer_s(tbi)
                         except Exception:
                             full_s = None
                     if full_s is not None and full_s + settling_s > timeout_s:
@@ -665,7 +665,7 @@ class Scope:
                     _raise_mapped(exc)
                 cid = cap.header["capture_id"]
                 adc_cycle = "started_after_settings"
-                if scopelab._capture_id_before(cid, since_capture_id):
+                if oscilloagent._capture_id_before(cid, since_capture_id):
                     new_measurement = False
                 else:
                     new_measurement = True
@@ -673,7 +673,7 @@ class Scope:
             else:
                 try:
                     cap, adc_cycle = self._read_cycle(tr, before, cycle, timeout_s)
-                except scopelab.NotReady as exc:
+                except oscilloagent.NotReady as exc:
                     if modern:
                         check_adc_fault()
                     raise
@@ -688,12 +688,12 @@ class Scope:
                 new_measurement = adc_cycle in ("started_after_request",
                                                 "triggered_after_request")
             if modern:
-                settings_after = scopelab.read_settings_required(tr)
+                settings_after = oscilloagent.read_settings_required(tr)
                 try:
-                    status_after = scopelab.parse_status(
-                        tr.control_in(scopelab.STATUS_REQUEST, 0, 0, 32))
+                    status_after = oscilloagent.parse_status(
+                        tr.control_in(oscilloagent.STATUS_REQUEST, 0, 0, 32))
                 except Exception as exc:
-                    raise scopelab.SettingsUnverified(
+                    raise oscilloagent.SettingsUnverified(
                         f"STATUS read at the end failed: {exc}") from exc
             usb_read_at = _utc_now()
 
@@ -711,7 +711,7 @@ class Scope:
             fcid_b = settings_before["first_capture_id"]
             fcid_a = settings_after["first_capture_id"]
             fcid = fcid_a if fcid_a is not None else fcid_b
-            capture_after = True if not fcid else not scopelab._capture_id_before(cid, fcid)
+            capture_after = True if not fcid else not oscilloagent._capture_id_before(cid, fcid)
 
             acq_idx = (0, 1, 2, 3, 4, 5, 6, 7, 9, 10)
             acq_changed = any(vals_b[i] != vals_a[i] for i in acq_idx)
@@ -731,7 +731,7 @@ class Scope:
             if since_capture_id is not None:
                 since_changed = False
                 for f in (fcid_b, fcid_a):
-                    if f and scopelab._capture_id_before(since_capture_id, f):
+                    if f and oscilloagent._capture_id_before(since_capture_id, f):
                         since_changed = True
                 if expected_revision is None and (
                         1 in (settings_before["source"], settings_after["source"])):
@@ -774,11 +774,11 @@ class Scope:
                     "(the capture finished earlier and was kept in HOLD); the "
                     "capture header holds its own scale.")
             older_than_settings = bool(
-                fcid and scopelab._capture_id_before(cid, fcid))
+                fcid and oscilloagent._capture_id_before(cid, fcid))
         else:
             if header["flags"] & 1:
                 invalid_reasons.append("settings_changed_during_capture")
-        cc = scopelab.clock_check_info(header)
+        cc = oscilloagent.clock_check_info(header)
         if cc["status"] == "loss_detected":
             invalid_reasons.append("samples_lost")
         elif cc["status"] == "inconsistent":
@@ -834,7 +834,7 @@ class Scope:
         }
         if next_step is not None:
             acquisition["next_step"] = next_step
-        analyses, adc, phys, _volts = scopelab.analyze_capture(header, cap.data_bytes)
+        analyses, adc, phys, _volts = oscilloagent.analyze_capture(header, cap.data_bytes)
         stored_id, saved_warnings = self._store_capture(cap, info, note, acquisition, sha)
         answer = {
             "capture_id": stored_id,
@@ -854,8 +854,8 @@ class Scope:
             "flags": analyses["flags"],
             "statistics": compute_statistics(
                 header, adc, analyses["timing"],
-                scopelab.possible_gaps(header, phys)),
-            "raw_settings": {name: header[name] for name in scopelab.HEADER_NAMES},
+                oscilloagent.possible_gaps(header, phys)),
+            "raw_settings": {name: header[name] for name in oscilloagent.HEADER_NAMES},
             "warnings": (list(analyses["warnings"]) + saved_warnings
                          + warning_extra),
             "samples": {
@@ -899,7 +899,7 @@ class Scope:
             raw = cap.header_bytes + cap.data_bytes
             with self._png_lock:
                 try:
-                    scopelab._write_outputs(
+                    oscilloagent._write_outputs(
                         tmp, "capture", cap.header, cap.data_bytes, info, note, saved_at,
                         want_csv=True, want_png=True, bin_to_write=raw,
                         source_bin_bytes=raw, source_bin_name="capture.bin",
@@ -921,12 +921,12 @@ class Scope:
                 with open(json_path, encoding="utf-8") as fh:
                     doc = json.load(fh)
                 doc["files"]["png"] = None
-                scopelab.write_atomic(
+                oscilloagent.write_atomic(
                     tmp, "capture.json",
                     json.dumps(doc, indent=2, ensure_ascii=False) + "\n", binary=False)
             record = {"id": cid, "origin": self.origin, "saved_at": saved_at,
                       "sha256": sha, "acquisition": acquisition, "note": note}
-            scopelab.write_atomic(
+            oscilloagent.write_atomic(
                 tmp, "record.json",
                 json.dumps(record, indent=2, ensure_ascii=False) + "\n", binary=False)
             os.rename(tmp, os.path.join(self.store_dir, cid))
@@ -952,17 +952,17 @@ class Scope:
         except (OSError, ValueError):
             _fail("STORED_CAPTURE_CORRUPT", "stored capture files are unreadable",
                   "Capture the device again.")
-        if len(raw) != scopelab.HEADER_SIZE + scopelab.BUFFER_SIZE * 2:
+        if len(raw) != oscilloagent.HEADER_SIZE + oscilloagent.BUFFER_SIZE * 2:
             _fail("STORED_CAPTURE_CORRUPT", "stored capture has a wrong size",
                   "Capture the device again.")
         if hashlib.sha256(raw).hexdigest() != (record.get("sha256") if isinstance(record, dict) else None):
             _fail("STORED_CAPTURE_CORRUPT", "stored capture sha256 does not match record.json",
                   "Capture the device again.")
-        header_bytes, data = raw[:scopelab.HEADER_SIZE], raw[scopelab.HEADER_SIZE:]
+        header_bytes, data = raw[:oscilloagent.HEADER_SIZE], raw[oscilloagent.HEADER_SIZE:]
         try:
-            header = scopelab.parse_header(header_bytes)
-            adc, phys = scopelab.decode_samples(header, data)
-        except (scopelab.ProtocolError, scopelab.IntegrityError) as exc:
+            header = oscilloagent.parse_header(header_bytes)
+            adc, phys = oscilloagent.decode_samples(header, data)
+        except (oscilloagent.ProtocolError, oscilloagent.IntegrityError) as exc:
             _fail("STORED_CAPTURE_CORRUPT", f"stored capture is corrupt: {exc}",
                   "Capture the device again.")
         return record, header, adc, phys
@@ -970,13 +970,13 @@ class Scope:
     def measure(self, capture_id: str, baud: float | None) -> dict[str, Any]:
         record, header, adc, phys = self._load(capture_id)
         measurement_valid, invalid_reasons = _record_measurement_flag(record)
-        period_ns = scopelab.timing_info(header)["sample_period_ns"]
+        period_ns = oscilloagent.timing_info(header)["sample_period_ns"]
         period_us = period_ns / 1000.0 if period_ns is not None else None
         trigger = header["trigger_index"]
-        gaps = scopelab.possible_gaps(header, phys)
-        cc = scopelab.clock_check_info(header)
+        gaps = oscilloagent.possible_gaps(header, phys)
+        cc = oscilloagent.clock_check_info(header)
         warnings = []
-        warning = scopelab.clock_check_warning(cc)
+        warning = oscilloagent.clock_check_warning(cc)
         if warning:
             warnings.append(warning)
         if measurement_valid is not True:
@@ -990,7 +990,7 @@ class Scope:
                     "This stored capture has no trusted measurement_valid flag; "
                     "treat it as not a verified measurement.")
         result = measure(adc, period_us, trigger, gaps,
-                         lambda v: scopelab.volts_estimate(v, header), baud)
+                         lambda v: oscilloagent.volts_estimate(v, header), baud)
         return {
             "capture_id": capture_id, "source": "stored_capture",
             "original_source": record.get("origin"), "captured_at": record.get("saved_at"),
@@ -1016,11 +1016,11 @@ class Scope:
                   f"Use start between 0 and {total_valid - 1}.")
         actual = min(count, total_valid - start)
         last = start + actual - 1
-        timing = scopelab.timing_info(header)
+        timing = oscilloagent.timing_info(header)
         period_ns = timing["sample_period_ns"]
         trigger = header["trigger_index"]
-        gaps = scopelab.possible_gaps(header, phys)
-        cc = scopelab.clock_check_info(header)
+        gaps = oscilloagent.possible_gaps(header, phys)
+        cc = oscilloagent.clock_check_info(header)
         status = cc["status"]
         if header["flags"] & (1 << 1):
             gap_note = ("Clock check status: not_measured. Samples may be missing after "
@@ -1070,7 +1070,7 @@ class Scope:
                     answer["time_us"] = [round((i - trigger) * period_ns / 1000.0, 6)
                                          for i in range(start, start + actual)]
             elif col == "volts_est":
-                answer["volts_est"] = [round(scopelab.volts_estimate(adc[i], header), 6)
+                answer["volts_est"] = [round(oscilloagent.volts_estimate(adc[i], header), 6)
                                        for i in range(start, start + actual)]
         return answer
 
@@ -1078,7 +1078,7 @@ class Scope:
 def build_server(scope: Scope) -> MCPServer:
     control = bool(getattr(scope, "control", False))
     instructions = CONTROL_INSTRUCTIONS if control else INSTRUCTIONS
-    server = MCPServer(name="scopelab", instructions=instructions, version=SERVER_VERSION)
+    server = MCPServer(name="oscilloagent", instructions=instructions, version=SERVER_VERSION)
     if control:
         @server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
         def scope_info() -> dict[str, Any]:
@@ -1184,7 +1184,7 @@ def build_server(scope: Scope) -> MCPServer:
                     "measure_display": measure_display,
                 }.items() if v is not None}
                 if not params:
-                    raise scopelab.InvalidSetting("at least one setting parameter is required")
+                    raise oscilloagent.InvalidSetting("at least one setting parameter is required")
                 return scope.set_settings(params, expected_revision)
             except Exception as exc:
                 _raise_mapped(exc)
@@ -1253,13 +1253,13 @@ def build_server(scope: Scope) -> MCPServer:
 def default_store_dir() -> Path:
     base = os.environ.get("XDG_DATA_HOME")
     if base:
-        return Path(base) / "scopelab" / "captures"
-    return Path.home() / ".local" / "share" / "scopelab" / "captures"
+        return Path(base) / "oscilloagent" / "captures"
+    return Path.home() / ".local" / "share" / "oscilloagent" / "captures"
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="scopelab_mcp.py",
-                                     description="MCP server for the ScopeLab oscilloscope.")
+    parser = argparse.ArgumentParser(prog="oscilloagent_mcp.py",
+                                     description="MCP server for the OscilloAgent oscilloscope.")
     parser.add_argument("--transport", choices=("stdio", "http"), default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
@@ -1273,7 +1273,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if os.geteuid() == 0:
-        print("error: refusing to run as root; run scopelab_mcp.py as a regular user",
+        print("error: refusing to run as root; run oscilloagent_mcp.py as a regular user",
               file=sys.stderr)
         return 1
     if args.host not in ALLOWED_HOSTS:

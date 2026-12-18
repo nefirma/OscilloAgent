@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# ScopeLab: build the ScopeLab firmware from the public upstream sources.
-# Copyright (C) 2026 ScopeLab. Distributed under the terms in COPYING.
-"""Build ScopeLab firmware from the dso-firmware sources.
+# OscilloAgent: build the OscilloAgent firmware from the public upstream sources.
+# Copyright (C) 2026 OscilloAgent. Distributed under the terms in COPYING.
+"""Build OscilloAgent firmware from the dso-firmware sources.
 
 usage:
   build_firmware.py SOURCE_DIR [--toolchain DIR] [--out DIR]
@@ -15,10 +15,10 @@ Nothing is downloaded from the upstream project without --download.
 
 Steps: unless --toolchain is given, download the pinned compiler once (GCC,
 binutils, newlib packages from the Arch Linux Archive, checked by SHA256);
-check every upstream file against its SHA256, apply the ScopeLab changes,
+check every upstream file against its SHA256, apply the OscilloAgent changes,
 check every changed file, build LIB and APP, write the DFU images and compare
-them with the accepted 0.4.0 hashes. ScopeLab-0.4.0.dfu holds LIB and APP
-together (they work only together) and is the image ./scopelab flash writes.
+them with the accepted 0.4.0 hashes. OscilloAgent-0.4.0.dfu holds LIB and APP
+together (they work only together) and is the image ./oscilloagent flash writes.
 
 Exit: 0 accepted build, 1 error, 2 no source given, 3 built but differs from
 the accepted build.
@@ -42,10 +42,10 @@ FW = REPO / "firmware"
 ACCEPTED = {
     "dso-app.bin": "2242cf472be1891f33d2fc5f957c01779d4ad60f7135d8cd69abff2ac5ccc81b",
     "dso-lib.bin": "fd38b60d56237e33889d43e3f09750a510236e33f7b744cf9a25004ac44bb949",
-    "ScopeLab-0.4.0-APP.dfu": "0c46ce491e3e2a7065bc7f5307ea6fddd81b6f88085c03ef8c565eac9604fc2f",
-    "ScopeLab-0.4.0.dfu": "518dbc22a9aeff509536b60fd119da3dee8f8ce1085aeb99bd6201d3a066a4fc",
+    "OscilloAgent-0.4.0-APP.dfu": "0c46ce491e3e2a7065bc7f5307ea6fddd81b6f88085c03ef8c565eac9604fc2f",
+    "OscilloAgent-0.4.0.dfu": "518dbc22a9aeff509536b60fd119da3dee8f8ce1085aeb99bd6201d3a066a4fc",
 }
-FLASH_DFU = "ScopeLab-0.4.0.dfu"   # LIB + APP, the image ./scopelab flash writes
+FLASH_DFU = "OscilloAgent-0.4.0.dfu"   # LIB + APP, the image ./oscilloagent flash writes
 ACCEPTED_TOOLCHAIN = "arm-none-eabi-gcc 16.2.0, binutils 2.47, newlib 4.6.0.20260123"
 APP_BASE = 0x0800C000
 LIB_BASE = 0x08004000
@@ -80,7 +80,7 @@ def load_json(name):
 
 def fetch_upstream(upstream, work):
     url = upstream["archive"].format(commit=upstream["commit"])
-    cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "scopelab"
+    cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "oscilloagent"
     cache.mkdir(parents=True, exist_ok=True)
     archive = cache / f"dso-firmware-{upstream['commit']}.tar.gz"
     if not archive.is_file():
@@ -121,7 +121,7 @@ def copy_upstream(src_dir, upstream, tree):
 
 
 def apply_restricted_edits(tree):
-    """Line edits for files whose text ScopeLab does not redistribute."""
+    """Line edits for files whose text OscilloAgent does not redistribute."""
     edits = load_json("restricted-edits.json")
     for rel, spec in edits.items():
         path = tree / rel
@@ -134,7 +134,7 @@ def apply_restricted_edits(tree):
             lines[i:i + hunk["delete"]] = hunk["insert"]
         out = "".join(lines).encode("latin-1")
         if sha256(out) != spec["sha256_after"]:
-            raise BuildError(f"{rel}: edit result differs from ScopeLab 0.4.0")
+            raise BuildError(f"{rel}: edit result differs from OscilloAgent 0.4.0")
         path.write_bytes(out)
 
 
@@ -189,7 +189,7 @@ def apply_patch(tree, patch_text):
 
 
 def prepare_tree(tree):
-    n = apply_patch(tree, (FW / "patches" / "scopelab-0.4.0.patch").read_bytes().decode("latin-1"))
+    n = apply_patch(tree, (FW / "patches" / "firmware-0.4.0.patch").read_bytes().decode("latin-1"))
     src = FW / "src"
     for f in src.rglob("*"):
         if f.is_file():
@@ -201,12 +201,12 @@ def prepare_tree(tree):
     shutil.copyfile(REPO / "tools" / "check_image.py", tree / "tools" / "check_image.py")
     for rel, digest in load_json("result-sha256.json").items():
         if sha256((tree / rel).read_bytes()) != digest:
-            raise BuildError(f"{rel}: result differs from ScopeLab 0.4.0")
-    log(f"ScopeLab changes applied: {n} patched files, verified")
+            raise BuildError(f"{rel}: result differs from OscilloAgent 0.4.0")
+    log(f"OscilloAgent changes applied: {n} patched files, verified")
 
 
 def data_dir():
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "scopelab"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "oscilloagent"
 
 
 def install_toolchain():
@@ -284,7 +284,7 @@ def main(argv=None):
     ap.add_argument("--upstream", dest="source_opt", help=argparse.SUPPRESS)
     ap.add_argument("--download", action="store_true",
                     help="download the pinned upstream sources from GitLab")
-    ap.add_argument("--toolchain", default=os.environ.get("SCOPELAB_TOOLCHAIN"),
+    ap.add_argument("--toolchain", default=os.environ.get("OSCILLOAGENT_TOOLCHAIN") or os.environ.get("SCOPELAB_TOOLCHAIN"),
                     help="use this toolchain root (contains bin/arm-none-eabi-gcc) instead of "
                          "downloading the pinned compiler")
     ap.add_argument("--out", default=str(REPO / "build"), help="output directory (default: build/)")
@@ -297,9 +297,9 @@ def main(argv=None):
             print(f"FAIL: {exc}")
             return 1
         if got == ACCEPTED[FLASH_DFU]:
-            print(f"PASS: {args.check_dfu} is the accepted ScopeLab 0.4.0 DFU")
+            print(f"PASS: {args.check_dfu} is the accepted OscilloAgent 0.4.0 DFU")
             return 0
-        print(f"DIFFERENT: {args.check_dfu} SHA256 {got} is not the accepted ScopeLab 0.4.0 DFU")
+        print(f"DIFFERENT: {args.check_dfu} SHA256 {got} is not the accepted OscilloAgent 0.4.0 DFU")
         return 3
     source = args.source or args.source_opt
     if bool(source) == bool(args.download):
@@ -308,14 +308,14 @@ def main(argv=None):
               "Get the sources yourself, for example:\n"
               "  git clone https://gitlab.com/dsonano/dso-firmware.git\n"
               f"  git -C dso-firmware checkout {commit}\n"
-              "  ./scopelab build dso-firmware\n"
-              "or let ScopeLab fetch the same commit: ./scopelab build --download")
+              "  ./oscilloagent build dso-firmware\n"
+              "or let OscilloAgent fetch the same commit: ./oscilloagent build --download")
         return 2
     out = Path(args.out)
     upstream = load_json("upstream.json")
     try:
         env = find_toolchain(args.toolchain)
-        with tempfile.TemporaryDirectory(prefix="scopelab-build-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="oscilloagent-build-") as tmp:
             tmp = Path(tmp)
             src_dir = Path(source) if source else fetch_upstream(upstream, tmp)
             tree = tmp / "tree"
@@ -330,7 +330,7 @@ def main(argv=None):
             shutil.copytree(tree, out / "src")
             for log_name in ("build-lib.log", "build-app.log"):
                 shutil.copyfile(tree / log_name, out / log_name)
-        dfu = out / "ScopeLab-0.4.0-APP.dfu"
+        dfu = out / "OscilloAgent-0.4.0-APP.dfu"
         res = subprocess.run([sys.executable, str(REPO / "tools" / "make_dfu.py"), "build", str(dfu),
                               hex(APP_BASE), str(out / "dso-app.bin")], capture_output=True, text=True)
         if res.returncode != 0:
@@ -352,7 +352,7 @@ def main(argv=None):
         same &= ok
         log(f"{name}: {got} {'= accepted 0.4.0' if ok else '!= accepted ' + want}")
     if same:
-        log(f"PASS: identical to the accepted ScopeLab 0.4.0 firmware: {out / FLASH_DFU}")
+        log(f"PASS: identical to firmware 0.4.0 accepted on the device (tested as ScopeLab 0.4.0): {out / FLASH_DFU}")
         return 0
     log("DIFFERENT: the build is not byte-identical to the accepted firmware "
         f"(built and tested with {ACCEPTED_TOOLCHAIN}). Do not flash it unless you test it yourself.")

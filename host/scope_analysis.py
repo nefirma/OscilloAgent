@@ -1,4 +1,4 @@
-"""Deterministic measurements for stored ScopeLab captures.
+"""Deterministic measurements for stored OscilloAgent captures.
 
 Pure standard library, no I/O. ADC counts FALL when voltage RISES;
 volts are uncalibrated estimates.

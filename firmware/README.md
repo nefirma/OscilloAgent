@@ -1,23 +1,24 @@
-# ScopeLab firmware changes
+# OscilloAgent firmware changes
 
-ScopeLab ships its firmware as changes to the public
+OscilloAgent ships its firmware as changes to the public
 [dso-firmware](https://gitlab.com/dsonano/dso-firmware) repository (BenF v3
 firmware for the DSO Nano / DSO201 with the GNU toolchain port by Tormod
-Volden). `./scopelab build DIR` takes the pinned upstream commit from your own
-copy of the sources in `DIR`; only `./scopelab build --download` downloads it
+Volden). `./oscilloagent build DIR` takes the pinned upstream commit from your own
+copy of the sources in `DIR`; only `./oscilloagent build --download` downloads it
 from GitLab. In both cases it checks every upstream file, applies these
 changes, builds, and compares the result with the accepted 0.4.0 firmware.
 
 | File | Content |
 |---|---|
 | `upstream.json` | Upstream URL, pinned commit `27c16b6777d2`, SHA256 of every upstream file |
-| `patches/scopelab-0.4.0.patch` | Unified diff for the BenF/Tormod Volden files (LGPL-2.1-or-later) |
-| `src/` | New ScopeLab source files (complete) |
-| `restricted-edits.json` | Line edits for seven files that carry no explicit license (STMicroelectronics and Raisonance). Only line numbers, line counts and ScopeLab's own replacement lines are stored, never the original text, guarded by SHA256 of the file before and after |
+| `patches/firmware-0.4.0.patch` | Unified diff for the BenF/Tormod Volden files (LGPL-2.1-or-later) |
+| `src/` | New OscilloAgent source files (complete) |
+| `restricted-edits.json` | Line edits for seven files that carry no explicit license (STMicroelectronics and Raisonance). Only line numbers, line counts and OscilloAgent's own replacement lines are stored, never the original text, guarded by SHA256 of the file before and after |
 | `result-sha256.json` | SHA256 of every changed file after the changes |
 
-The changes were written by Denis Philippov in December 2026 in these
-commits (date and subject of the original history):
+The changes were written by Denis Philippov in December 2026, when the project
+was called ScopeLab, in these commits (date and subject of the original
+history, unchanged):
 
 - 2026-12-15 gcc: Build with modern arm-none-eabi GCC and newlib
 - 2026-12-15 Enlarge the shared stack and make startup deterministic (P0.1)

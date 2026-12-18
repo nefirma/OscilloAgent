@@ -11,7 +11,7 @@ if not TOOL.is_file():
 
 TESTS_DIR = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location(
-    "_gaps_test_scopelab", TESTS_DIR / "test_scopelab.py")
+    "_gaps_test_oscilloagent", TESTS_DIR / "test_oscilloagent.py")
 st = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(st)
 

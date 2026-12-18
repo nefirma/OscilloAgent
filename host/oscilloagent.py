@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host CLI for the ScopeLab USB capture protocol (version 1)."""
+"""Host CLI for the OscilloAgent USB capture protocol (version 1)."""
 
 import argparse
 import contextlib
@@ -22,19 +22,19 @@ from pathlib import Path
 # Errors
 
 
-class ScopelabError(Exception):
+class OscilloAgentError(Exception):
     exit_code = 1
 
 
-class UsageError(ScopelabError):
+class UsageError(OscilloAgentError):
     exit_code = 1
 
 
-class FileError(ScopelabError):
+class FileError(OscilloAgentError):
     exit_code = 1
 
 
-class DeviceError(ScopelabError):
+class DeviceError(OscilloAgentError):
     exit_code = 2
 
 
@@ -42,19 +42,19 @@ class AccessDenied(DeviceError):
     exit_code = 2
 
 
-class NotReady(ScopelabError):
+class NotReady(OscilloAgentError):
     exit_code = 3
 
 
-class Busy(ScopelabError):
+class Busy(OscilloAgentError):
     exit_code = 5
 
 
-class TransportError(ScopelabError):
+class TransportError(OscilloAgentError):
     exit_code = 4
 
 
-class IntegrityError(ScopelabError):
+class IntegrityError(OscilloAgentError):
     exit_code = 4
 
 
@@ -62,19 +62,19 @@ class ProtocolError(IntegrityError):
     exit_code = 4
 
 
-class UnsupportedFirmware(ScopelabError):
+class UnsupportedFirmware(OscilloAgentError):
     exit_code = 1
 
 
-class SettingsUnverified(ScopelabError):
+class SettingsUnverified(OscilloAgentError):
     exit_code = 4
 
 
-class SettingsStateUnknown(ScopelabError):
+class SettingsStateUnknown(OscilloAgentError):
     exit_code = 4
 
 
-class AdcFault(ScopelabError):
+class AdcFault(OscilloAgentError):
     exit_code = 3
 
     def __init__(self, scan_error, recovery_level, message=None):
@@ -117,7 +117,7 @@ SETTINGS_COMBINATIONS = {
 }
 
 
-class SettingsRejected(ScopelabError):
+class SettingsRejected(OscilloAgentError):
     exit_code = 1
 
     def __init__(self, code, parameter_id=0, reason=None, message=None):
@@ -202,8 +202,8 @@ USB_PRODUCT = "5720"
 USB_PRODUCT_SUBSTR = "STM32 Mass Storage"
 
 RULE_INSTALL_HINT = (
-    "no permission to open the USB device; install host/70-scopelab.rules as root: "
-    "sudo cp host/70-scopelab.rules /etc/udev/rules.d/ && "
+    "no permission to open the USB device; install host/70-oscilloagent.rules as root: "
+    "sudo cp host/70-oscilloagent.rules /etc/udev/rules.d/ && "
     "sudo udevadm control --reload-rules && sudo udevadm trigger, "
     "then reconnect the oscilloscope"
 )
@@ -669,7 +669,7 @@ def _status_advice(transport, baseline=None):
                 f" (grew during the wait: DMA errors {baseline[0]} -> "
                 f"{st['dma_errors']}, scan stalls {baseline[1]} -> {st['scan_stalls']})")
         text += (
-            "; run 'scopelab.py diag' (MCP tool scope_diagnostics) for the "
+            "; run 'oscilloagent.py diag' (MCP tool scope_diagnostics) for the "
             "recovery diagnostics")
     if st["sync_mode"] in (1, 2) and st["scan_mode"] == 2:
         advice = (
@@ -2137,7 +2137,7 @@ def build_json(header, data, info, note, host_time, files, analyses):
     for name, hexval in raw_header["registers_hex"].items():
         raw_header[name + "_hex"] = hexval
     doc = {
-        "format": "scopelab-capture-1",
+        "format": "oscilloagent-capture-1",
         "host_time": host_time,
         "note": note or "",
         "firmware": info,
@@ -2347,7 +2347,7 @@ def _parse_device_spec(spec):
 
 def connect_device(sysfs_root="/sys/bus/usb/devices", dev_root="/dev/bus/usb",
                    device_spec=None):
-    """Find and probe ScopeLab devices; return (transport, info)."""
+    """Find and probe OscilloAgent devices; return (transport, info)."""
     spec = _parse_device_spec(device_spec)
     candidates = UsbfsTransport.discover(sysfs_root=sysfs_root, dev_root=dev_root)
     if spec is not None:
@@ -2358,7 +2358,7 @@ def connect_device(sysfs_root="/sys/bus/usb/devices", dev_root="/dev/bus/usb",
                 "(expected 0483:5720 STM32 Mass Storage)")
     if not candidates:
         raise DeviceError(
-            "no ScopeLab device found (USB 0483:5720 with product 'STM32 Mass Storage')")
+            "no OscilloAgent device found (USB 0483:5720 with product 'STM32 Mass Storage')")
     good = []
     foreign = []
     for bus, dev, product, path in candidates:
@@ -2369,11 +2369,11 @@ def connect_device(sysfs_root="/sys/bus/usb/devices", dev_root="/dev/bus/usb",
             raw = tr.control_in(INFO_REQUEST, 0, 0, 64)
             info = parse_info(raw)
         except Stall:
-            foreign.append((bus, dev, "not ScopeLab or firmware before 0.2"))
+            foreign.append((bus, dev, "not OscilloAgent or firmware before 0.2"))
             tr.close()
             continue
         except ProtocolError:
-            foreign.append((bus, dev, "not ScopeLab or firmware before 0.2"))
+            foreign.append((bus, dev, "not OscilloAgent or firmware before 0.2"))
             tr.close()
             continue
         except BaseException:
@@ -2383,13 +2383,13 @@ def connect_device(sysfs_root="/sys/bus/usb/devices", dev_root="/dev/bus/usb",
     if not good:
         detail = "; ".join(f"{b}:{d} {reason}" for b, d, reason in foreign)
         raise DeviceError(
-            f"matching USB device found but not a ScopeLab device: {detail}")
+            f"matching USB device found but not a OscilloAgent device: {detail}")
     if len(good) > 1 and spec is None:
         addrs = ", ".join(f"{b}:{d}" for b, d, _, _ in good)
         for _, _, tr, _ in good:
             tr.close()
         raise UsageError(
-            f"multiple ScopeLab devices found ({addrs}); select one with --device BUS:DEV")
+            f"multiple OscilloAgent devices found ({addrs}); select one with --device BUS:DEV")
     bus, dev, tr, info = good[0]
     for _, _, other, _ in good[1:]:
         other.close()
@@ -2424,9 +2424,9 @@ def _cmd_list(args):
                 try:
                     raw = tr.control_in(INFO_REQUEST, 0, 0, 64)
                     info = parse_info(raw)
-                    state = f"ScopeLab protocol 1, firmware {info['firmware_version']}"
+                    state = f"OscilloAgent protocol 1, firmware {info['firmware_version']}"
                 except (Stall, ProtocolError):
-                    state = "not ScopeLab or firmware before 0.2"
+                    state = "not OscilloAgent or firmware before 0.2"
             except AccessDenied as exc:
                 state = f"no permission ({exc})"
                 rc = 2
@@ -2518,7 +2518,7 @@ def _cmd_capture(args):
     name = args.name
     if name is None:
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-        name = f"scopelab-{stamp}-id{header['capture_id'] & 0xFFFF}"
+        name = f"oscilloagent-{stamp}-id{header['capture_id'] & 0xFFFF}"
     raw = capture.header_bytes + capture.data_bytes
     written = _write_outputs(
         args.out, name, header, capture.data_bytes, info, args.note, _host_time(),
@@ -2684,11 +2684,11 @@ def build_parser():
     lock_help = (
         f"USB lock: list, info, status, diag, capture, settings, limits, set and "
         f"arm share one lock file "
-        f"({default_lock_path()}) with the ScopeLab MCP server. A command that opens "
+        f"({default_lock_path()}) with the OscilloAgent MCP server. A command that opens "
         f"the device waits up to {USB_LOCK_TIMEOUT:g} s for the lock, then fails "
         f"with exit code {Busy.exit_code}. There is no option to bypass the lock.")
-    p = _Parser(prog="scopelab.py",
-                description="Read captures from the ScopeLab oscilloscope over USB.",
+    p = _Parser(prog="oscilloagent.py",
+                description="Read captures from the OscilloAgent oscilloscope over USB.",
                 epilog=lock_help)
     p.add_argument("--device", metavar="BUS:DEV", default=None,
                    help="select a device by USB bus and device number")
@@ -2761,7 +2761,7 @@ def main(argv=None):
         return args.func(args)
     except SystemExit:
         raise
-    except ScopelabError as exc:
+    except OscilloAgentError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return exc.exit_code
     except OSError as exc:

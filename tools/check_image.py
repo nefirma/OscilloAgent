@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# ScopeLab: checks that a firmware image stays inside its flash range.
-# Copyright (C) 2026 ScopeLab. Distributed under the terms in COPYING.
+# OscilloAgent: checks that a firmware image stays inside its flash range.
+# Copyright (C) 2026 OscilloAgent. Distributed under the terms in COPYING.
 """Verify an ELF32 image plus its BIN and Intel HEX dumps stay inside [start, end)."""
 
 import argparse

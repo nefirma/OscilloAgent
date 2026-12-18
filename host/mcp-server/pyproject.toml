@@ -1,7 +1,7 @@
 [project]
-name = "scopelab-mcp"
+name = "oscilloagent-mcp"
 version = "0.1.0"
-description = "MCP server for the ScopeLab DSO201 oscilloscope"
+description = "MCP server for the OscilloAgent DSO201 oscilloscope"
 requires-python = ">=3.12"
 dependencies = [
     "mcp>=2.3,<3",

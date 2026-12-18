@@ -12,7 +12,7 @@ import { loadConfig, createGateway } from '../gateway.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GATEWAY = path.join(HERE, '..', 'gateway.mjs');
 const TMP_ROOT = fs.existsSync('/tmp/opencode') ? '/tmp/opencode' : os.tmpdir();
-const CLIENT_ID = 'scopelab-chatgpt';
+const CLIENT_ID = 'oscilloagent-chatgpt';
 const CLIENT_SECRET = 'test-client-secret-0123456789abcdef';
 const CLIENT_SECRET_SHA256 = crypto.createHash('sha256').update(CLIENT_SECRET).digest('hex');
 const PASSWORD = 'test-password-12345';
@@ -25,17 +25,17 @@ function scryptText(password, N = 1024) {
 }
 const PASSWORD_SCRYPT = scryptText(PASSWORD);
 
-const ISSUER = 'https://example.org/scopelab-oauth';
-const RESOURCE = 'https://example.org/scopelab-mcp';
+const ISSUER = 'https://example.org/oscilloagent-oauth';
+const RESOURCE = 'https://example.org/oscilloagent-mcp';
 const REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 const ISSUER_ORIGIN = 'https://example.org';
 
 function baseEnv(overrides = {}) {
-  const dir = fs.mkdtempSync(path.join(TMP_ROOT, 'scopelab-gw-'));
+  const dir = fs.mkdtempSync(path.join(TMP_ROOT, 'oscilloagent-gw-'));
   return {
-    SCOPELAB_DB: path.join(dir, 'oauth.sqlite3'),
-    SCOPELAB_CLIENT_SECRET_SHA256: CLIENT_SECRET_SHA256,
-    SCOPELAB_OWNER_PASSWORD_SCRYPT: PASSWORD_SCRYPT,
+    OSCILLOAGENT_DB: path.join(dir, 'oauth.sqlite3'),
+    OSCILLOAGENT_CLIENT_SECRET_SHA256: CLIENT_SECRET_SHA256,
+    OSCILLOAGENT_OWNER_PASSWORD_SCRYPT: PASSWORD_SCRYPT,
     ...overrides,
   };
 }
@@ -238,7 +238,7 @@ function proxyCall(base, token, body, extraHeaders = {}, resourcePath = new URL(
 test('1. metadata exact fields, path-based well-known and root paths', async () => {
   const gw = await startGateway();
   try {
-    const authMeta = await httpRequest(gw.url, { path: '/.well-known/oauth-authorization-server/scopelab-oauth' });
+    const authMeta = await httpRequest(gw.url, { path: '/.well-known/oauth-authorization-server/oscilloagent-oauth' });
     assert.equal(authMeta.status, 200);
     assert.deepEqual(json(authMeta), {
       issuer: ISSUER,
@@ -251,11 +251,11 @@ test('1. metadata exact fields, path-based well-known and root paths', async () 
       scopes_supported: ['scopelab_read', 'offline_access'],
       authorization_response_iss_parameter_supported: true,
     });
-    const authMetaSuffix = await httpRequest(gw.url, { path: '/scopelab-oauth/.well-known/oauth-authorization-server' });
+    const authMetaSuffix = await httpRequest(gw.url, { path: '/oscilloagent-oauth/.well-known/oauth-authorization-server' });
     assert.equal(authMetaSuffix.status, 200);
     assert.deepEqual(json(authMetaSuffix), json(authMeta));
 
-    const resMeta = await httpRequest(gw.url, { path: '/.well-known/oauth-protected-resource/scopelab-mcp' });
+    const resMeta = await httpRequest(gw.url, { path: '/.well-known/oauth-protected-resource/oscilloagent-mcp' });
     assert.equal(resMeta.status, 200);
     assert.deepEqual(json(resMeta), {
       resource: RESOURCE,
@@ -272,9 +272,9 @@ test('1. metadata exact fields, path-based well-known and root paths', async () 
   }
 
   const rootGw = await startGateway({
-    SCOPELAB_ISSUER: 'https://example.org',
-    SCOPELAB_RESOURCE: 'https://example.org',
-    SCOPELAB_UPSTREAM: 'http://127.0.0.1:3121/mcp',
+    OSCILLOAGENT_ISSUER: 'https://example.org',
+    OSCILLOAGENT_RESOURCE: 'https://example.org',
+    OSCILLOAGENT_UPSTREAM: 'http://127.0.0.1:3121/mcp',
   });
   try {
     const authMeta = await httpRequest(rootGw.url, { path: '/.well-known/oauth-authorization-server' });
@@ -293,7 +293,7 @@ test('1. metadata exact fields, path-based well-known and root paths', async () 
 
 test('2. full flow: page, password, code, token, proxy, refresh and iss', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const { verifier, challenge } = pkce();
     const params = authorizeParams(challenge);
@@ -350,12 +350,12 @@ test('2. full flow: page, password, code, token, proxy, refresh and iss', async 
     assert.equal(upstream.requests.length, 2);
 
     const getRes = await httpRequest(gw.url, {
-      method: 'GET', path: '/scopelab-mcp', headers: { authorization: `Bearer ${newTokens.access_token}` },
+      method: 'GET', path: '/oscilloagent-mcp', headers: { authorization: `Bearer ${newTokens.access_token}` },
     });
     assert.equal(getRes.status, 405);
     assert.equal(getRes.headers.allow, 'POST');
     const delRes = await httpRequest(gw.url, {
-      method: 'DELETE', path: '/scopelab-mcp', headers: { authorization: `Bearer ${newTokens.access_token}` },
+      method: 'DELETE', path: '/oscilloagent-mcp', headers: { authorization: `Bearer ${newTokens.access_token}` },
     });
     assert.equal(delRes.status, 405);
 
@@ -389,7 +389,7 @@ test('2. full flow: page, password, code, token, proxy, refresh and iss', async 
 
 test('3. rejections: client, redirect, PKCE, resource, scope, secrets, expiry, origin', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const { verifier, challenge } = pkce();
 
@@ -496,7 +496,7 @@ test('3. rejections: client, redirect, PKCE, resource, scope, secrets, expiry, o
 
 test('4. code replay and refresh replay revoke the family; parallel refresh once', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     // Code replay.
     const { code, verifier, params } = await issueCode(gw.url);
@@ -657,7 +657,7 @@ test('1c. a correct password releases only its own reservation', async () => {
 
 test('2a. scrypt queue is bounded to 2 running and 8 waiting', async () => {
   const slowScrypt = scryptText(PASSWORD, 16384);
-  const gw = await startGateway({ SCOPELAB_OWNER_PASSWORD_SCRYPT: slowScrypt });
+  const gw = await startGateway({ OSCILLOAGENT_OWNER_PASSWORD_SCRYPT: slowScrypt });
   try {
     const { challenge } = pkce();
     const page = await getAuthorize(gw.url, authorizeParams(challenge));
@@ -686,7 +686,7 @@ test('2a. scrypt queue is bounded to 2 running and 8 waiting', async () => {
 
 test('2b. five parallel password attempts from one IP still evaluate', async () => {
   const slowScrypt = scryptText(PASSWORD, 16384);
-  const gw = await startGateway({ SCOPELAB_OWNER_PASSWORD_SCRYPT: slowScrypt });
+  const gw = await startGateway({ OSCILLOAGENT_OWNER_PASSWORD_SCRYPT: slowScrypt });
   try {
     const { challenge } = pkce();
     const page = await getAuthorize(gw.url, authorizeParams(challenge));
@@ -703,12 +703,12 @@ test('2b. five parallel password attempts from one IP still evaluate', async () 
 
 test('6. no token, wrong token and expired token give 401 with zero upstream requests', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const body = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
     const noToken = await proxyCall(gw.url, null, body);
     assert.equal(noToken.status, 401);
-    assert.match(noToken.headers['www-authenticate'], /resource_metadata="https:\/\/example\.org\/\.well-known\/oauth-protected-resource\/scopelab-mcp"/);
+    assert.match(noToken.headers['www-authenticate'], /resource_metadata="https:\/\/example\.org\/\.well-known\/oauth-protected-resource\/oscilloagent-mcp"/);
     assert.match(noToken.headers['www-authenticate'], /scope="scopelab_read"/);
     assert.doesNotMatch(noToken.headers['www-authenticate'], /invalid_token/);
 
@@ -730,29 +730,29 @@ test('6. no token, wrong token and expired token give 401 with zero upstream req
 
 test('4b. GET and DELETE on MCP path check origin and token before 405', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     for (const method of ['GET', 'DELETE']) {
-      const noToken = await httpRequest(gw.url, { method, path: '/scopelab-mcp' });
+      const noToken = await httpRequest(gw.url, { method, path: '/oscilloagent-mcp' });
       assert.equal(noToken.status, 401);
       assert.match(noToken.headers['www-authenticate'], /resource_metadata=/);
       assert.doesNotMatch(noToken.headers['www-authenticate'], /invalid_token/);
 
       const wrongToken = await httpRequest(gw.url, {
-        method, path: '/scopelab-mcp', headers: { authorization: 'Bearer not-a-real-token' },
+        method, path: '/oscilloagent-mcp', headers: { authorization: 'Bearer not-a-real-token' },
       });
       assert.equal(wrongToken.status, 401);
       assert.match(wrongToken.headers['www-authenticate'], /error="invalid_token"/);
     }
     const tokens = await obtainTokens(gw.url);
     const foreign = await httpRequest(gw.url, {
-      method: 'GET', path: '/scopelab-mcp',
+      method: 'GET', path: '/oscilloagent-mcp',
       headers: { authorization: `Bearer ${tokens.access_token}`, origin: 'https://evil.example' },
     });
     assert.equal(foreign.status, 403);
     for (const method of ['GET', 'DELETE']) {
       const allowed = await httpRequest(gw.url, {
-        method, path: '/scopelab-mcp', headers: { authorization: `Bearer ${tokens.access_token}` },
+        method, path: '/oscilloagent-mcp', headers: { authorization: `Bearer ${tokens.access_token}` },
       });
       assert.equal(allowed.status, 405);
       assert.equal(allowed.headers.allow, 'POST');
@@ -766,7 +766,7 @@ test('4b. GET and DELETE on MCP path check origin and token before 405', async (
 
 test('5c. unauthenticated proxy requests do not write to the database', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const t = gw.clock.value;
     const expired = t - 1000;
@@ -803,7 +803,7 @@ test('5c. unauthenticated proxy requests do not write to the database', async ()
 
 test('5d. unauthenticated IP bucket does not block a valid token', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const tokens = await obtainTokens(gw.url);
     const body = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
@@ -839,7 +839,7 @@ test('7. proxy filters headers, preserves body and streams incrementally', async
     res.writeHead(200, headers);
     res.end('{"ok":true}');
   });
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const tokens = await obtainTokens(gw.url);
     const rawBody = '{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"x":"  spaces & ü"}}';
@@ -893,13 +893,13 @@ test('7. proxy filters headers, preserves body and streams incrementally', async
     res.write('data: one\n\n');
     setTimeout(() => { res.write('data: two\n\n'); res.end(); }, 200);
   });
-  const sseGw = await startGateway({ SCOPELAB_UPSTREAM: `${sseUpstream.url}/mcp` });
+  const sseGw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${sseUpstream.url}/mcp` });
   try {
     const tokens = await obtainTokens(sseGw.url);
     const events = await new Promise((resolve, reject) => {
       const u = new URL(sseGw.url);
       const req = http.request({
-        hostname: u.hostname, port: u.port, path: '/scopelab-mcp', method: 'POST',
+        hostname: u.hostname, port: u.port, path: '/oscilloagent-mcp', method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens.access_token}` },
       }, (res) => {
         const chunks = [];
@@ -924,7 +924,7 @@ test('7. proxy filters headers, preserves body and streams incrementally', async
 
 test('3b. upstream uses a fresh connection for every proxy request', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const tokens = await obtainTokens(gw.url);
     for (let i = 0; i < 5; i += 1) {
@@ -947,7 +947,7 @@ test('8a. connection refused -> LAPTOP_OFFLINE (tools/call and tools/list)', asy
   const probeUrl = await listen(probe);
   const port = new URL(probeUrl).port;
   await closeServer(probe);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `http://127.0.0.1:${port}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `http://127.0.0.1:${port}/mcp` });
   try {
     const tokens = await obtainTokens(gw.url);
     const call = await proxyCall(gw.url, tokens.access_token,
@@ -986,7 +986,7 @@ test('8b. accepted then closed -> SCOPE_SERVER_DOWN, exactly one attempt per req
   const server = http.createServer();
   server.on('connection', (socket) => { connections += 1; socket.destroy(); });
   const url = await listen(server);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${url}/mcp` });
   try {
     const tokens = await obtainTokens(gw.url);
     const call = await proxyCall(gw.url, tokens.access_token,
@@ -1009,7 +1009,7 @@ test('8b. accepted then closed -> SCOPE_SERVER_DOWN, exactly one attempt per req
 
 test('8c. no headers within timeout -> UPSTREAM_TIMEOUT, exactly one attempt per request', async () => {
   const upstream = await makeUpstream(() => {});
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` }, { upstreamTimeoutMs: 200 });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` }, { upstreamTimeoutMs: 200 });
   try {
     const tokens = await obtainTokens(gw.url);
     const call = await proxyCall(gw.url, tokens.access_token,
@@ -1035,7 +1035,7 @@ test('8d. cut body is not reported as success and upstream is not retried', asyn
     res.write('{"jsonrpc":"2.0","id":1,"result":');
     setTimeout(() => res.socket.destroy(), 30);
   });
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const tokens = await obtainTokens(gw.url);
     const outcome = await new Promise((resolve) => {
@@ -1046,7 +1046,7 @@ test('8d. cut body is not reported as success and upstream is not retried', asyn
       const timer = setTimeout(() => { timedOut = true; resolve({ body, finished, aborted: false, timedOut }); }, 3000);
       const done = (aborted) => { clearTimeout(timer); resolve({ body, finished, aborted, timedOut }); };
       const req = http.request({
-        hostname: u.hostname, port: u.port, path: '/scopelab-mcp', method: 'POST',
+        hostname: u.hostname, port: u.port, path: '/oscilloagent-mcp', method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens.access_token}` },
       }, (res) => {
         res.on('data', (c) => { body += c.toString('utf8'); });
@@ -1076,7 +1076,7 @@ test('8e. after a successful call, stopping upstream returns an error not the ea
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ jsonrpc: '2.0', id, result: { marker: 'FIRST_ANSWER' } }));
   });
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const tokens = await obtainTokens(gw.url);
     const first = await proxyCall(gw.url, tokens.access_token,
@@ -1098,7 +1098,7 @@ test('8e. after a successful call, stopping upstream returns an error not the ea
 
 test('9. logs and database contain no passwords, client secret, codes or tokens', async () => {
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   try {
     const { code, verifier, params } = await issueCode(gw.url);
     const tok = await tokenRequest(gw.url, {
@@ -1143,23 +1143,23 @@ test('9. logs and database contain no passwords, client secret, codes or tokens'
 
 test('10. non-loopback host/upstream and malformed config fail without printing values', async () => {
   const cases = [
-    { SCOPELAB_HOST: '0.0.0.0' },
-    { SCOPELAB_HOST: '192.168.1.10' },
-    { SCOPELAB_UPSTREAM: 'http://192.168.1.10:3121/mcp' },
-    { SCOPELAB_UPSTREAM: 'https://127.0.0.1:3121/mcp' },
-    { SCOPELAB_ISSUER: 'http://example.org/scopelab-oauth' },
-    { SCOPELAB_RESOURCE: 'ftp://example.org/scopelab-mcp' },
-    { SCOPELAB_REDIRECT_URIS: 'http://chatgpt.com/connector_platform_oauth_redirect' },
-    { SCOPELAB_REDIRECT_URIS: 'https://chatgpt.com/ok,not-a-url' },
-    { SCOPELAB_CLIENT_ID: 'bad client id' },
-    { SCOPELAB_CLIENT_SECRET_SHA256: 'visible-secret-value-not-hex' },
-    { SCOPELAB_OWNER_PASSWORD_SCRYPT: 'visible-bogus-scrypt-value' },
-    { SCOPELAB_OWNER_PASSWORD_SCRYPT: undefined },
+    { OSCILLOAGENT_HOST: '0.0.0.0' },
+    { OSCILLOAGENT_HOST: '192.168.1.10' },
+    { OSCILLOAGENT_UPSTREAM: 'http://192.168.1.10:3121/mcp' },
+    { OSCILLOAGENT_UPSTREAM: 'https://127.0.0.1:3121/mcp' },
+    { OSCILLOAGENT_ISSUER: 'http://example.org/oscilloagent-oauth' },
+    { OSCILLOAGENT_RESOURCE: 'ftp://example.org/oscilloagent-mcp' },
+    { OSCILLOAGENT_REDIRECT_URIS: 'http://chatgpt.com/connector_platform_oauth_redirect' },
+    { OSCILLOAGENT_REDIRECT_URIS: 'https://chatgpt.com/ok,not-a-url' },
+    { OSCILLOAGENT_CLIENT_ID: 'bad client id' },
+    { OSCILLOAGENT_CLIENT_SECRET_SHA256: 'visible-secret-value-not-hex' },
+    { OSCILLOAGENT_OWNER_PASSWORD_SCRYPT: 'visible-bogus-scrypt-value' },
+    { OSCILLOAGENT_OWNER_PASSWORD_SCRYPT: undefined },
   ];
   for (const overrides of cases) {
     const env = baseEnv(overrides);
-    if ('SCOPELAB_OWNER_PASSWORD_SCRYPT' in overrides && overrides.SCOPELAB_OWNER_PASSWORD_SCRYPT === undefined) {
-      delete env.SCOPELAB_OWNER_PASSWORD_SCRYPT;
+    if ('OSCILLOAGENT_OWNER_PASSWORD_SCRYPT' in overrides && overrides.OSCILLOAGENT_OWNER_PASSWORD_SCRYPT === undefined) {
+      delete env.OSCILLOAGENT_OWNER_PASSWORD_SCRYPT;
     }
     let error;
     try { loadConfig(env); } catch (e) { error = e; }
@@ -1170,12 +1170,12 @@ test('10. non-loopback host/upstream and malformed config fail without printing 
   }
 
   // CLI check-config failure prints only the variable name.
-  const badEnv = { ...baseEnv({ SCOPELAB_HOST: '0.0.0.0' }), PATH: process.env.PATH };
-  for (const env of [badEnv, { ...baseEnv({ SCOPELAB_OWNER_PASSWORD_SCRYPT: 'visible-bogus-value' }), PATH: process.env.PATH }]) {
+  const badEnv = { ...baseEnv({ OSCILLOAGENT_HOST: '0.0.0.0' }), PATH: process.env.PATH };
+  for (const env of [badEnv, { ...baseEnv({ OSCILLOAGENT_OWNER_PASSWORD_SCRYPT: 'visible-bogus-value' }), PATH: process.env.PATH }]) {
     const run = spawnSync(process.execPath, [GATEWAY, 'check-config'], { env, encoding: 'utf8' });
     assert.notEqual(run.status, 0);
     const output = `${run.stdout}${run.stderr}`;
-    assert.match(output, /SCOPELAB_/);
+    assert.match(output, /OSCILLOAGENT_/);
     for (const forbidden of ['0.0.0.0', 'visible-bogus-value', CLIENT_SECRET, PASSWORD, PASSWORD_SCRYPT, CLIENT_SECRET_SHA256]) {
       assert.equal(output.includes(forbidden), false);
     }
@@ -1187,12 +1187,12 @@ test('10. non-loopback host/upstream and malformed config fail without printing 
   assert.equal(checked.status, 0, checked.stderr);
   assert.match(checked.stdout, /host=127\.0\.0\.1/);
   assert.match(checked.stdout, /port=3120/);
-  assert.match(checked.stdout, /public_path=\/\.well-known\/oauth-authorization-server\/scopelab-oauth/);
-  assert.match(checked.stdout, /public_path=\/scopelab-oauth\/\.well-known\/oauth-authorization-server/);
-  assert.match(checked.stdout, /public_path=\/\.well-known\/oauth-protected-resource\/scopelab-mcp/);
-  assert.match(checked.stdout, /public_path=\/scopelab-oauth\/authorize/);
-  assert.match(checked.stdout, /public_path=\/scopelab-oauth\/token/);
-  assert.match(checked.stdout, /public_path=\/scopelab-mcp/);
+  assert.match(checked.stdout, /public_path=\/\.well-known\/oauth-authorization-server\/oscilloagent-oauth/);
+  assert.match(checked.stdout, /public_path=\/oscilloagent-oauth\/\.well-known\/oauth-authorization-server/);
+  assert.match(checked.stdout, /public_path=\/\.well-known\/oauth-protected-resource\/oscilloagent-mcp/);
+  assert.match(checked.stdout, /public_path=\/oscilloagent-oauth\/authorize/);
+  assert.match(checked.stdout, /public_path=\/oscilloagent-oauth\/token/);
+  assert.match(checked.stdout, /public_path=\/oscilloagent-mcp/);
   assert.match(checked.stdout, /public_path=\/healthz/);
   for (const secret of [CLIENT_SECRET, PASSWORD, PASSWORD_SCRYPT, CLIENT_SECRET_SHA256]) {
     assert.equal(checked.stdout.includes(secret), false);
@@ -1205,7 +1205,7 @@ test('10. non-loopback host/upstream and malformed config fail without printing 
 
   // revoke-all works without secrets in the environment and prints counts.
   const upstream = await makeUpstream(defaultUpstreamHandler);
-  const gw = await startGateway({ SCOPELAB_UPSTREAM: `${upstream.url}/mcp` });
+  const gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${upstream.url}/mcp` });
   const dbPath = gw.config.db;
   try {
     await obtainTokens(gw.url);
@@ -1213,7 +1213,7 @@ test('10. non-loopback host/upstream and malformed config fail without printing 
     await gw.close();
     await upstream.close();
   }
-  const revokeEnv = { SCOPELAB_DB: dbPath, PATH: process.env.PATH };
+  const revokeEnv = { OSCILLOAGENT_DB: dbPath, PATH: process.env.PATH };
   const rev = spawnSync(process.execPath, [GATEWAY, 'revoke-all'], { env: revokeEnv, encoding: 'utf8' });
   assert.equal(rev.status, 0, rev.stderr);
   assert.match(rev.stdout, /codes=1 access_tokens=1 refresh_tokens=1/);
@@ -1252,34 +1252,34 @@ async function exchangeCode(base, { code, verifier, params }) {
 
 test('11. control scope disabled by default; config validation and metadata', async () => {
   const invalid = [
-    { SCOPELAB_CONTROL_UPSTREAM: 'not-a-url' },
-    { SCOPELAB_CONTROL_UPSTREAM: 'https://127.0.0.1:3122/mcp' },
-    { SCOPELAB_CONTROL_UPSTREAM: 'http://192.168.1.10:3122/mcp' },
-    { SCOPELAB_CONTROL_UPSTREAM: 'http://u:p@127.0.0.1:3122/mcp' },
-    { SCOPELAB_CONTROL_UPSTREAM: 'http://127.0.0.1:3122/mcp?x=1' },
-    { SCOPELAB_CONTROL_UPSTREAM: 'http://127.0.0.1:3122/mcp#x' },
-    { SCOPELAB_CONTROL_UPSTREAM: 'http://127.0.0.1:3121/mcp' },
-    { SCOPELAB_UPSTREAM: 'http://127.0.0.1:3999/a', SCOPELAB_CONTROL_UPSTREAM: 'http://127.0.0.1:3999/a' },
+    { OSCILLOAGENT_CONTROL_UPSTREAM: 'not-a-url' },
+    { OSCILLOAGENT_CONTROL_UPSTREAM: 'https://127.0.0.1:3122/mcp' },
+    { OSCILLOAGENT_CONTROL_UPSTREAM: 'http://192.168.1.10:3122/mcp' },
+    { OSCILLOAGENT_CONTROL_UPSTREAM: 'http://u:p@127.0.0.1:3122/mcp' },
+    { OSCILLOAGENT_CONTROL_UPSTREAM: 'http://127.0.0.1:3122/mcp?x=1' },
+    { OSCILLOAGENT_CONTROL_UPSTREAM: 'http://127.0.0.1:3122/mcp#x' },
+    { OSCILLOAGENT_CONTROL_UPSTREAM: 'http://127.0.0.1:3121/mcp' },
+    { OSCILLOAGENT_UPSTREAM: 'http://127.0.0.1:3999/a', OSCILLOAGENT_CONTROL_UPSTREAM: 'http://127.0.0.1:3999/a' },
   ];
   for (const overrides of invalid) {
     const env = baseEnv(overrides);
     let error;
     try { loadConfig(env); } catch (e) { error = e; }
     assert.ok(error, `expected failure for ${JSON.stringify(overrides)}`);
-    assert.equal(error.variable, 'SCOPELAB_CONTROL_UPSTREAM');
+    assert.equal(error.variable, 'OSCILLOAGENT_CONTROL_UPSTREAM');
   }
-  const badEnv = { ...baseEnv({ SCOPELAB_CONTROL_UPSTREAM: 'http://192.168.1.10:3122/mcp' }), PATH: process.env.PATH };
+  const badEnv = { ...baseEnv({ OSCILLOAGENT_CONTROL_UPSTREAM: 'http://192.168.1.10:3122/mcp' }), PATH: process.env.PATH };
   const badRun = spawnSync(process.execPath, [GATEWAY, 'check-config'], { env: badEnv, encoding: 'utf8' });
   assert.notEqual(badRun.status, 0);
   const badOut = `${badRun.stdout}${badRun.stderr}`;
-  assert.match(badOut, /SCOPELAB_CONTROL_UPSTREAM/);
+  assert.match(badOut, /OSCILLOAGENT_CONTROL_UPSTREAM/);
   assert.equal(badOut.includes('192.168.1.10'), false);
 
   const gw = await startGateway();
   try {
-    const meta = json(await httpRequest(gw.url, { path: '/.well-known/oauth-protected-resource/scopelab-mcp' }));
+    const meta = json(await httpRequest(gw.url, { path: '/.well-known/oauth-protected-resource/oscilloagent-mcp' }));
     assert.deepEqual(meta.scopes_supported, ['scopelab_read']);
-    const authMeta = json(await httpRequest(gw.url, { path: '/.well-known/oauth-authorization-server/scopelab-oauth' }));
+    const authMeta = json(await httpRequest(gw.url, { path: '/.well-known/oauth-authorization-server/oscilloagent-oauth' }));
     assert.deepEqual(authMeta.scopes_supported, ['scopelab_read', 'offline_access']);
     const { challenge } = pkce();
     for (const scope of ['scopelab_control', 'scopelab_read scopelab_control']) {
@@ -1291,11 +1291,11 @@ test('11. control scope disabled by default; config validation and metadata', as
     assert.equal(pageUnset.status, 200);
     assert.doesNotMatch(pageUnset.body, /name="control"/);
 
-    const gwControl = await startGateway({ SCOPELAB_CONTROL_UPSTREAM: 'http://127.0.0.1:3999/mcp' });
+    const gwControl = await startGateway({ OSCILLOAGENT_CONTROL_UPSTREAM: 'http://127.0.0.1:3999/mcp' });
     try {
-      const metaC = json(await httpRequest(gwControl.url, { path: '/.well-known/oauth-protected-resource/scopelab-mcp' }));
+      const metaC = json(await httpRequest(gwControl.url, { path: '/.well-known/oauth-protected-resource/oscilloagent-mcp' }));
       assert.deepEqual(metaC.scopes_supported, ['scopelab_read', 'scopelab_control']);
-      const authMetaC = json(await httpRequest(gwControl.url, { path: '/.well-known/oauth-authorization-server/scopelab-oauth' }));
+      const authMetaC = json(await httpRequest(gwControl.url, { path: '/.well-known/oauth-authorization-server/oscilloagent-oauth' }));
       assert.deepEqual(authMetaC.scopes_supported, ['scopelab_read', 'scopelab_control', 'offline_access']);
       const pageRead = await getAuthorize(gwControl.url, authorizeParams(challenge));
       assert.equal(pageRead.body, pageUnset.body);
@@ -1307,7 +1307,7 @@ test('11. control scope disabled by default; config validation and metadata', as
   }
 
   const checked = spawnSync(process.execPath, [GATEWAY, 'check-config'], {
-    env: { ...baseEnv({ SCOPELAB_CONTROL_UPSTREAM: 'http://127.0.0.1:3122/mcp' }), PATH: process.env.PATH },
+    env: { ...baseEnv({ OSCILLOAGENT_CONTROL_UPSTREAM: 'http://127.0.0.1:3122/mcp' }), PATH: process.env.PATH },
     encoding: 'utf8',
   });
   assert.equal(checked.status, 0, checked.stderr);
@@ -1315,7 +1315,7 @@ test('11. control scope disabled by default; config validation and metadata', as
 });
 
 test('12. control consent checkbox is default off and explains the permission', async () => {
-  const gw = await startGateway({ SCOPELAB_CONTROL_UPSTREAM: 'http://127.0.0.1:3999/mcp' });
+  const gw = await startGateway({ OSCILLOAGENT_CONTROL_UPSTREAM: 'http://127.0.0.1:3999/mcp' });
   try {
     const { challenge } = pkce();
     const page = await getAuthorize(gw.url, authorizeParams(challenge, { scope: 'scopelab_control' }));
@@ -1354,8 +1354,8 @@ test('13. control scope only with request and ticked box; routing by stored scop
     res.end(JSON.stringify({ jsonrpc: '2.0', id, result: { marker: 'CONTROL_UPSTREAM_OK' } }));
   });
   const gw = await startGateway({
-    SCOPELAB_UPSTREAM: `${read.url}/mcp`,
-    SCOPELAB_CONTROL_UPSTREAM: `${control.url}/mcp`,
+    OSCILLOAGENT_UPSTREAM: `${read.url}/mcp`,
+    OSCILLOAGENT_CONTROL_UPSTREAM: `${control.url}/mcp`,
   });
   try {
     const readTokens = await obtainTokens(gw.url);
@@ -1399,7 +1399,7 @@ test('13. control scope only with request and ticked box; routing by stored scop
 test('14. read tokens and refreshes never reach control; old tokens stay read-only', async () => {
   const read = await makeUpstream(defaultUpstreamHandler);
   const control = await makeUpstream(defaultUpstreamHandler);
-  let gw = await startGateway({ SCOPELAB_UPSTREAM: `${read.url}/mcp` });
+  let gw = await startGateway({ OSCILLOAGENT_UPSTREAM: `${read.url}/mcp` });
   const dbPath = gw.config.db;
   try {
     const old = await obtainTokens(gw.url);
@@ -1407,9 +1407,9 @@ test('14. read tokens and refreshes never reach control; old tokens stay read-on
     await gw.close();
 
     gw = await startGateway({
-      SCOPELAB_DB: dbPath,
-      SCOPELAB_UPSTREAM: `${read.url}/mcp`,
-      SCOPELAB_CONTROL_UPSTREAM: `${control.url}/mcp`,
+      OSCILLOAGENT_DB: dbPath,
+      OSCILLOAGENT_UPSTREAM: `${read.url}/mcp`,
+      OSCILLOAGENT_CONTROL_UPSTREAM: `${control.url}/mcp`,
     });
 
     const before = await proxyCall(gw.url, old.access_token, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
@@ -1478,8 +1478,8 @@ test('15. control code and refresh replay still revoke the family', async () => 
   const read = await makeUpstream(defaultUpstreamHandler);
   const control = await makeUpstream(defaultUpstreamHandler);
   const gw = await startGateway({
-    SCOPELAB_UPSTREAM: `${read.url}/mcp`,
-    SCOPELAB_CONTROL_UPSTREAM: `${control.url}/mcp`,
+    OSCILLOAGENT_UPSTREAM: `${read.url}/mcp`,
+    OSCILLOAGENT_CONTROL_UPSTREAM: `${control.url}/mcp`,
   });
   try {
     const first = await issueControlCode(gw.url, { tick: true });
@@ -1526,8 +1526,8 @@ test('16. upstream errors name read vs control; logs never contain tokens or bod
   const read = await makeUpstream(defaultUpstreamHandler);
   const control = await makeUpstream(defaultUpstreamHandler);
   const gw = await startGateway({
-    SCOPELAB_UPSTREAM: `${read.url}/mcp`,
-    SCOPELAB_CONTROL_UPSTREAM: `${control.url}/mcp`,
+    OSCILLOAGENT_UPSTREAM: `${read.url}/mcp`,
+    OSCILLOAGENT_CONTROL_UPSTREAM: `${control.url}/mcp`,
   });
   try {
     const readTokens = await obtainTokens(gw.url);
@@ -1566,7 +1566,7 @@ test('16. upstream errors name read vs control; logs never contain tokens or bod
     assert.equal(readErr.status, 503);
     const readErrObj = json(readErr).error.data;
     assert.equal(readErrObj.code, 'LAPTOP_OFFLINE');
-    assert.match(readErrObj.hint, /scopelab-tunnel\.service/);
+    assert.match(readErrObj.hint, /oscilloagent-tunnel\.service/);
     assert.doesNotMatch(readErrObj.message, /control/i);
 
     const logText = gw.logs.join('\n');
@@ -1581,4 +1581,19 @@ test('16. upstream errors name read vs control; logs never contain tokens or bod
     await read.close();
     await control.close();
   }
+});
+
+test('former SCOPELAB_* settings are still accepted; OSCILLOAGENT_* wins', () => {
+  const modern = baseEnv();
+  const legacy = {};
+  for (const [k, v] of Object.entries(modern)) {
+    legacy[k.startsWith('OSCILLOAGENT_') ? 'SCOPELAB_' + k.slice('OSCILLOAGENT_'.length) : k] = v;
+  }
+  legacy.SCOPELAB_CLIENT_ID = 'legacy-client';
+  legacy.SCOPELAB_ISSUER = 'https://legacy.example/old-oauth';
+  const fromLegacy = loadConfig(legacy, { forServe: false });
+  assert.equal(fromLegacy.clientId, 'legacy-client');
+  assert.equal(fromLegacy.issuer, 'https://legacy.example/old-oauth');
+  const both = { ...legacy, OSCILLOAGENT_PORT: '3999', SCOPELAB_PORT: '3998' };
+  assert.equal(loadConfig(both, { forServe: false }).port, 3999);
 });

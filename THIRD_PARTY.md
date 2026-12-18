@@ -1,6 +1,6 @@
 # Third-party components
 
-ScopeLab does not include upstream source files. `./scopelab build` uses your
+OscilloAgent does not include upstream source files. `./oscilloagent build` uses your
 own copy of them (or, with `--download`, fetches them from the public
 repository) on your computer only.
 
@@ -12,9 +12,9 @@ repository) on your computer only.
 | Raisonance linker script (2008) | dso-firmware, `stm32f10x_flash_offset.ld` | No explicit license | Not included; line edits only |
 
 The firmware image you build contains code from all these components and is
-for your own use. ScopeLab does not publish firmware images until the right to
+for your own use. OscilloAgent does not publish firmware images until the right to
 redistribute the STMicroelectronics files is confirmed.
 
-Host software (`host/`, `tools/`) and documentation are ScopeLab's own work
+Host software (`host/`, `tools/`) and documentation are OscilloAgent's own work
 under LGPL-2.1-or-later. The MCP server depends on the `mcp` Python package
 and optionally matplotlib, installed from PyPI by `uv`.

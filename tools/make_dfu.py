@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""ScopeLab: builds and checks single-target DfuSe files (DfuSe 1.1a) for the DSO201.
-Copyright (C) 2026 ScopeLab.
+"""OscilloAgent: builds and checks single-target DfuSe files (DfuSe 1.1a) for the DSO201.
+Copyright (C) 2026 OscilloAgent.
 usage: make_dfu.py build OUT.dfu ADDRESS BIN
        make_dfu.py check OUT.dfu ADDRESS BIN"""
 import struct, sys, zlib

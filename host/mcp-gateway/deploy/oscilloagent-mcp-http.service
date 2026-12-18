@@ -1,0 +1,14 @@
+[Unit]
+Description=OscilloAgent oscilloscope MCP HTTP server (loopback)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/oscilloagent/host/mcp-server
+ExecStart=%h/oscilloagent/host/mcp-server/.venv/bin/python %h/oscilloagent/host/mcp-server/oscilloagent_mcp.py --transport http --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

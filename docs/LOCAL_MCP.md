@@ -1,6 +1,6 @@
 # Local MCP server with the oscilloscope
 
-The ScopeLab MCP server runs locally, connects to the oscilloscope over USB and
+The OscilloAgent MCP server runs locally, connects to the oscilloscope over USB and
 speaks MCP over stdio (default) or loopback HTTP. Any MCP client can launch it;
 no VPS, internet connection or cloud LLM is required. A local model used
 through any MCP client can drive the same server.
@@ -9,10 +9,10 @@ through any MCP client can drive the same server.
 
 ```sh
 cd host/mcp-server && uv sync && cd ../..
-./scopelab mcp
+./oscilloagent mcp
 ```
 
-`./scopelab mcp` prints a ready `mcpServers` entry with the absolute path of
+`./oscilloagent mcp` prints a ready `mcpServers` entry with the absolute path of
 this checkout. Paste it into your MCP client configuration and restart the
 client. The sections below describe the same setup by hand.
 
@@ -21,15 +21,15 @@ client. The sections below describe the same setup by hand.
 Start the server with Python from the MCP server environment:
 
 ```sh
-cd /path/to/scopelab
-host/mcp-server/.venv/bin/python host/mcp-server/scopelab_mcp.py
+cd /path/to/oscilloagent
+host/mcp-server/.venv/bin/python host/mcp-server/oscilloagent_mcp.py
 ```
 
 or with `uv`:
 
 ```sh
-cd /path/to/scopelab/host/mcp-server
-uv run scopelab_mcp.py
+cd /path/to/oscilloagent/host/mcp-server
+uv run oscilloagent_mcp.py
 ```
 
 Add `--control` to enable settings control (firmware 0.4.0 or later required).
@@ -46,10 +46,10 @@ Create or edit `.mcp.json` in the project directory:
 ```json
 {
   "mcpServers": {
-    "scopelab": {
-      "command": "/path/to/scopelab/host/mcp-server/.venv/bin/python",
+    "oscilloagent": {
+      "command": "/path/to/oscilloagent/host/mcp-server/.venv/bin/python",
       "args": [
-        "/path/to/scopelab/host/mcp-server/scopelab_mcp.py"
+        "/path/to/oscilloagent/host/mcp-server/oscilloagent_mcp.py"
       ]
     }
   }
@@ -67,12 +67,12 @@ In `opencode.json` (absolute paths recommended):
 ```json
 {
   "mcp": {
-    "scopelab": {
+    "oscilloagent": {
       "type": "local",
       "enabled": true,
       "command": [
-        "/path/to/scopelab/host/mcp-server/.venv/bin/python",
-        "/path/to/scopelab/host/mcp-server/scopelab_mcp.py"
+        "/path/to/oscilloagent/host/mcp-server/.venv/bin/python",
+        "/path/to/oscilloagent/host/mcp-server/oscilloagent_mcp.py"
       ]
     }
   }
@@ -90,12 +90,12 @@ and working directory:
 
 ```json
 {
-  "command": "/path/to/scopelab/host/mcp-server/.venv/bin/python",
+  "command": "/path/to/oscilloagent/host/mcp-server/.venv/bin/python",
   "args": [
-    "/path/to/scopelab/host/mcp-server/scopelab_mcp.py",
+    "/path/to/oscilloagent/host/mcp-server/oscilloagent_mcp.py",
     "--control"
   ],
-  "cwd": "/path/to/scopelab"
+  "cwd": "/path/to/oscilloagent"
 }
 ```
 
@@ -121,8 +121,8 @@ analog limits.
   oscilloscope over USB and to the client over stdio.
 - A local LLM through any MCP client can use the same tools and the same
   read-only or `--control` mode.
-- Captures are stored in `$XDG_DATA_HOME/scopelab/captures` or
-  `~/.local/share/scopelab/captures`. At 2000 stored captures the server
+- Captures are stored in `$XDG_DATA_HOME/oscilloagent/captures` or
+  `~/.local/share/oscilloagent/captures`. At 2000 stored captures the server
   refuses new ones with `STORE_FULL`; nothing is deleted automatically.
 
 ## Archiving captures
@@ -135,7 +135,7 @@ tools/archive_captures.sh archive [KEEP] [STORE]
 `check` prints the count and exits 3 from 1800 captures. `archive` keeps the
 newest `KEEP` directories (default 200) and moves the rest to
 `<STORE>-archive/<time>/` on the same disk; nothing is deleted. The default
-store is `~/.local/share/scopelab/captures`.
+store is `~/.local/share/oscilloagent/captures`.
 
 ## Remote access
 

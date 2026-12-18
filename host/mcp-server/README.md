@@ -1,7 +1,7 @@
-# ScopeLab MCP server
+# OscilloAgent MCP server
 
 Minimal MCP server (mcp 2.x, Python >= 3.12) for the physical DSO201
-oscilloscope. It reuses `host/scopelab.py` and has no other transport or
+oscilloscope. It reuses `host/oscilloagent.py` and has no other transport or
 device-selection option: only Python code (tests) can inject a fake `connect`.
 
 ## Install and run
@@ -9,7 +9,7 @@ device-selection option: only Python code (tests) can inject a fake `connect`.
 ```sh
 cd host/mcp-server
 uv sync
-uv run scopelab_mcp.py [--transport stdio|http] [--host 127.0.0.1] \
+uv run oscilloagent_mcp.py [--transport stdio|http] [--host 127.0.0.1] \
         [--port 8765] [--store DIR] [--control]
 ```
 
@@ -155,8 +155,8 @@ and `recovery_level`), `UNSUPPORTED_FIRMWARE`, `INVALID_SETTING`.
 
 ## Storage
 
-Default store: `$XDG_DATA_HOME/scopelab/captures` (or
-`~/.local/share/scopelab/captures`), mode 0700. Each capture is a directory
+Default store: `$XDG_DATA_HOME/oscilloagent/captures` (or
+`~/.local/share/oscilloagent/captures`), mode 0700. Each capture is a directory
 `YYYYMMDDTHHMMSSZ-<8 random hex>` with `capture.bin/.json/.csv/.png` and
 `record.json`. Captures are written in a temporary sibling directory and
 renamed atomically. At 2000 captures the tool returns `STORE_FULL`; nothing is
@@ -165,7 +165,7 @@ sessions across processes, independent of the environment and the store:
 `/run/user/<uid>/.scopelab-mcp.lock` if `/run/user/<uid>` is an existing
 directory owned by the current uid, otherwise `~/.scopelab-mcp.lock` (home
 directory from `pwd.getpwuid(getuid()).pw_dir`). The lock path function and
-flock context manager live in `host/scopelab.py` and are shared with the CLI
+flock context manager live in `host/oscilloagent.py` and are shared with the CLI
 (`list`, `info`, `status`, `diag`, `capture` wait up to 10 s, then fail with exit code
 5), so CLI and MCP sessions exclude each other. The file is opened with
 `O_NOFOLLOW` and `O_CLOEXEC`, so a stdio server (reduced environment) and an

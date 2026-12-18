@@ -21,16 +21,16 @@ import pytest
 MCP_DIR = Path(__file__).resolve().parents[1]
 HOST_DIR = MCP_DIR.parent
 sys.path.insert(0, str(MCP_DIR))
-import scopelab_mcp  # noqa: E402
-import scopelab  # noqa: E402
+import oscilloagent_mcp  # noqa: E402
+import oscilloagent  # noqa: E402
 from mcp import Client  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
-    "_host_test_scopelab", HOST_DIR / "tests" / "test_scopelab.py")
+    "_host_test_oscilloagent", HOST_DIR / "tests" / "test_oscilloagent.py")
 st = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(st)
 
-SCRIPT = MCP_DIR / "scopelab_mcp.py"
+SCRIPT = MCP_DIR / "oscilloagent_mcp.py"
 TOOL_NAMES = {"scope_info", "scope_status", "scope_diagnostics", "scope_capture",
               "scope_get_samples", "scope_measure"}
 
@@ -49,7 +49,7 @@ class FakeClock:
 
 
 def make_info(fw="0.2"):
-    return scopelab.parse_info(st.make_info(fw))
+    return oscilloagent.parse_info(st.make_info(fw))
 
 
 def make_scope(tmp_path, responder, connect=None, lock_path=..., **kwargs):
@@ -64,7 +64,7 @@ def make_scope(tmp_path, responder, connect=None, lock_path=..., **kwargs):
     if lock_path is ...:
         tmp_path.mkdir(parents=True, exist_ok=True)
         lock_path = tmp_path / "test.lock"
-    scope = scopelab_mcp.Scope(
+    scope = oscilloagent_mcp.Scope(
         tmp_path / "store", connect=connect or default_connect,
         origin="test", lock_path=lock_path, **kwargs)
     scope._test_transports = transports
@@ -73,7 +73,7 @@ def make_scope(tmp_path, responder, connect=None, lock_path=..., **kwargs):
 
 def call(scope, tool, args=None):
     async def go():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             return await client.call_tool(tool, args or {})
     return asyncio.run(go())
 
@@ -86,7 +86,7 @@ def error_payload(result):
 
 def status_only_responder(status_bytes):
     def responder(req, value, index, length):
-        if req == scopelab.STATUS_REQUEST:
+        if req == oscilloagent.STATUS_REQUEST:
             return status_bytes
         raise AssertionError(f"unexpected request {req:#x}")
     return responder
@@ -113,7 +113,7 @@ def test_tools_schemas_and_metadata(tmp_path):
     scope = make_scope(tmp_path, st.good_responder(hb, data))
 
     async def go():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             return await client.list_tools()
     tools = asyncio.run(go()).tools
     assert len(tools) == 6
@@ -133,7 +133,7 @@ def test_tools_schemas_and_metadata(tmp_path):
             assert tool.annotations.idempotent_hint is False
         else:
             assert tool.annotations.read_only_hint is True
-    instr = scopelab_mcp.INSTRUCTIONS
+    instr = oscilloagent_mcp.INSTRUCTIONS
     assert len(instr) <= 700
     first = instr[:512]
     assert "physical" in first.lower()
@@ -147,16 +147,18 @@ def test_tools_schemas_and_metadata(tmp_path):
         assert phrase in instr.lower(), phrase
 
 
-# Snapshot of scopelab_mcp.py from 0.3.0 RC2, the last release before control tools.
+# Snapshot of oscilloagent_mcp.py from 0.3.0 RC2, the last release before control tools.
 SCHEMA_BASE = MCP_DIR / "tests" / "fixtures" / "scopelab_mcp_0_3_0.py"
 
 
 def test_existing_tool_schemas_match_0_3_0(tmp_path):
     source = SCHEMA_BASE.read_text()
     old = importlib.util.module_from_spec(
-        importlib.util.spec_from_loader("_old_scopelab_mcp", loader=None))
-    old.__file__ = str(MCP_DIR / "scopelab_mcp.py")
-    exec(compile(source, str(MCP_DIR / "scopelab_mcp.py"), "exec"), old.__dict__)
+        importlib.util.spec_from_loader("_old_oscilloagent_mcp", loader=None))
+    old.__file__ = str(MCP_DIR / "oscilloagent_mcp.py")
+    # The 0.3.0 snapshot imports the host module by its former name.
+    sys.modules.setdefault("scopelab", sys.modules["oscilloagent"])
+    exec(compile(source, str(MCP_DIR / "oscilloagent_mcp.py"), "exec"), old.__dict__)
     dummy = object()
 
     async def list_for(module):
@@ -164,7 +166,7 @@ def test_existing_tool_schemas_match_0_3_0(tmp_path):
             return {t.name: t.model_dump() for t in (await client.list_tools()).tools}
 
     old_tools = asyncio.run(list_for(old))
-    new_tools = asyncio.run(list_for(scopelab_mcp))
+    new_tools = asyncio.run(list_for(oscilloagent_mcp))
     assert set(old_tools) == {"scope_info", "scope_status", "scope_capture",
                               "scope_get_samples", "scope_measure"}
     assert set(new_tools) - set(old_tools) == {"scope_diagnostics"}
@@ -195,7 +197,7 @@ def test_info_and_status(tmp_path):
     res = call(scope, "scope_status")
     assert not res.is_error
     status = res.structured_content
-    expected = set(scopelab.parse_status(status_bytes).keys()) | {
+    expected = set(oscilloagent.parse_status(status_bytes).keys()) | {
         "time_base_label", "voltage_range_label", "read_at", "source"}
     assert set(status.keys()) == expected
     assert status["time_base_label"] == "1us/Div"
@@ -211,7 +213,7 @@ def test_info_and_status(tmp_path):
 def test_diagnostics_tool(tmp_path):
     raw0 = st.make_diag(episodes=1, outcome=3)
     raw1 = st.make_diag(episodes=2, outcome=0)
-    info = scopelab.parse_info(st.make_info("0.3.1"))
+    info = oscilloagent.parse_info(st.make_info("0.3.1"))
     transports = []
 
     def responder(req, value, index, length):
@@ -224,7 +226,7 @@ def test_diagnostics_tool(tmp_path):
         transports.append(tr)
         return tr, info
 
-    scope = scopelab_mcp.Scope(tmp_path / "store", connect=connect, origin="test",
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", connect=connect, origin="test",
                                lock_path=tmp_path / "test.lock")
     res = call(scope, "scope_diagnostics")
     assert not res.is_error, res.content
@@ -232,8 +234,8 @@ def test_diagnostics_tool(tmp_path):
     assert answer["supported"] is True
     assert answer["source"] == "test"
     assert answer["firmware_version"] == "0.3.1"
-    assert answer["first"] == scopelab.parse_diag(raw0)
-    assert answer["latest"] == scopelab.parse_diag(raw1)
+    assert answer["first"] == oscilloagent.parse_diag(raw0)
+    assert answer["latest"] == oscilloagent.parse_diag(raw1)
     assert answer["read_at"].endswith("Z")
     assert "message" not in answer
     assert transports[0].closed is True
@@ -243,7 +245,7 @@ def test_diagnostics_tool(tmp_path):
 def test_diagnostics_tool_unsupported_firmware(tmp_path):
     def responder(req, value, index, length):
         assert req == 0x54 and value == 0 and length == 128
-        raise scopelab.Stall()
+        raise oscilloagent.Stall()
 
     scope = make_scope(tmp_path, responder)
     res = call(scope, "scope_diagnostics")
@@ -269,7 +271,7 @@ def test_info_limitations_by_firmware_version(tmp_path, fw, old):
         transports.append(tr)
         return tr, info
 
-    scope = scopelab_mcp.Scope(tmp_path / "store", connect=connect, origin="test",
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", connect=connect, origin="test",
                                lock_path=tmp_path / "test.lock")
     res = call(scope, "scope_info")
     assert not res.is_error
@@ -337,7 +339,7 @@ def test_clock_check_status_consistent_and_loss_in_mcp(tmp_path):
     assert answer["continuity"]["clock_check"]["resolution_samples"] == 0
     assert answer["continuity"]["verified"] is False
     assert "not yet confirmed on hardware" in answer["continuity"]["text"]
-    reader = scopelab_mcp.Scope(tmp_path / "store", origin="test",
+    reader = oscilloagent_mcp.Scope(tmp_path / "store", origin="test",
                                 lock_path=tmp_path / "test.lock")
     doc_s = call(reader, "scope_get_samples",
                  {"capture_id": cid, "start": 0, "count": 10}).structured_content
@@ -356,7 +358,7 @@ def test_clock_check_status_consistent_and_loss_in_mcp(tmp_path):
     assert answer2["continuity"]["clock_check"]["missing_samples"] == 2
     warn = [w for w in answer2["warnings"] if "unreliable" in w]
     assert len(warn) == 1 and "2 missing samples" in warn[0]
-    reader2 = scopelab_mcp.Scope(tmp_path / "loss" / "store", origin="test",
+    reader2 = oscilloagent_mcp.Scope(tmp_path / "loss" / "store", origin="test",
                                  lock_path=tmp_path / "test.lock")
     doc_s2 = call(reader2, "scope_get_samples",
                   {"capture_id": cid2, "start": 0, "count": 10}).structured_content
@@ -372,9 +374,9 @@ def test_clock_check_status_consistent_and_loss_in_mcp(tmp_path):
 
 def test_info_no_device(tmp_path):
     def bad_connect(**kw):
-        raise scopelab.DeviceError("no ScopeLab device found")
+        raise oscilloagent.DeviceError("no OscilloAgent device found")
 
-    scope = scopelab_mcp.Scope(tmp_path / "store", connect=bad_connect, origin="test",
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", connect=bad_connect, origin="test",
                                lock_path=tmp_path / "test.lock")
     res = call(scope, "scope_info")
     err = error_payload(res)
@@ -396,7 +398,7 @@ def test_capture_basic(tmp_path):
     answer = res.structured_content
     assert json.loads(res.content[0].text) == answer
     cid = answer["capture_id"]
-    assert scopelab_mcp.CAPTURE_ID_RE.fullmatch(cid)
+    assert oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(cid)
     assert answer["integrity"]["sha256"] == hashlib.sha256(raw).hexdigest()
     assert answer["integrity"]["data_crc_ok"] is True
     header_crc = struct.unpack_from("<I", hb, 124)[0]
@@ -425,7 +427,7 @@ def test_capture_basic(tmp_path):
     assert res.content[1].mime_type == "image/png"
     folder = tmp_path / "store" / cid
     assert (folder / "capture.bin").read_bytes() == raw
-    scopelab.parse_header((folder / "capture.bin").read_bytes()[:128])
+    oscilloagent.parse_header((folder / "capture.bin").read_bytes()[:128])
     assert (folder / "capture.png").read_bytes() == png
     assert (folder / "capture.json").exists()
     assert (folder / "capture.csv").exists()
@@ -460,7 +462,7 @@ def test_adc_cycle_values(tmp_path, before_id, before_state, header_id, expected
 
 
 def test_acquisition_summary_cases():
-    make = scopelab_mcp.acquisition_summary
+    make = oscilloagent_mcp.acquisition_summary
     assert make("started_after_request", 0, [], "physical_usb") == (
         "New ADC cycle that started after this request.")
     assert make("running_at_request", 0, [], "physical_usb") == (
@@ -516,9 +518,9 @@ def cycling_responder(old_capture, new_captures, before_id, status_kwargs=None):
         kwargs.update(status_kwargs)
 
     def responder(req, value, index, length):
-        if req == scopelab.STATUS_REQUEST:
+        if req == oscilloagent.STATUS_REQUEST:
             return st.make_status(**kwargs)
-        if req == scopelab.CAPTURE_REQUEST:
+        if req == oscilloagent.CAPTURE_REQUEST:
             if value == 0 and index == 0:
                 state["reads"] += 1
                 if state["reads"] == 1 or not new_captures:
@@ -554,7 +556,7 @@ def test_cycle_new_waits_for_newer_id(tmp_path):
     assert state["reads"] == 2
     assert any(abs(s - 1.2) < 1e-9 for s in clock.sleeps)
     assert len([p for p in (tmp_path / "store").iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)]) == 1
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)]) == 1
 
 
 def test_cycle_new_timeout_not_ready(tmp_path):
@@ -568,7 +570,7 @@ def test_cycle_new_timeout_not_ready(tmp_path):
     store = tmp_path / "store"
     if store.exists():
         assert [p for p in store.iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
 
 
 def test_cycle_new_hold_refused_without_get_capture(tmp_path):
@@ -579,7 +581,7 @@ def test_cycle_new_hold_refused_without_get_capture(tmp_path):
     assert err["code"] == "DEVICE_IN_HOLD"
     assert "Play/Pause" in err["hint"] or "HOLD" in err["message"]
     for tr in scope._test_transports:
-        assert not any(c[0] == scopelab.CAPTURE_REQUEST for c in tr.calls)
+        assert not any(c[0] == oscilloagent.CAPTURE_REQUEST for c in tr.calls)
 
 
 @pytest.mark.parametrize("scan_mode,sync_mode", [(2, 1), (2, 2)])
@@ -637,7 +639,7 @@ def test_cycle_new_not_armed_scan_mode_3_rejected(tmp_path):
     store = tmp_path / "store"
     if store.exists():
         assert [p for p in store.iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
 
 
 def test_cycle_new_ready_state_same_id_rejected(tmp_path):
@@ -667,9 +669,9 @@ def test_capture_no_fallback_to_stored(tmp_path):
         state["calls"] += 1
         if state["calls"] == 1:
             return st.FakeTransport(responder), info
-        raise scopelab.DeviceError("no ScopeLab device found")
+        raise oscilloagent.DeviceError("no OscilloAgent device found")
 
-    scope = scopelab_mcp.Scope(tmp_path / "store", connect=connect, origin="test",
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", connect=connect, origin="test",
                                lock_path=tmp_path / "test.lock")
     r1 = call(scope, "scope_capture", {})
     assert not r1.is_error
@@ -677,7 +679,7 @@ def test_capture_no_fallback_to_stored(tmp_path):
     err = error_payload(r2)
     assert err["code"] == "DEVICE_NOT_FOUND"
     dirs = [p for p in (tmp_path / "store").iterdir()
-            if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)]
+            if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)]
     assert len(dirs) == 1
 
 
@@ -689,12 +691,12 @@ def test_unplug_in_the_middle(tmp_path):
     transports = []
 
     def responder(req, value, index, length):
-        if req == scopelab.STATUS_REQUEST:
+        if req == oscilloagent.STATUS_REQUEST:
             return status_bytes
-        if req == scopelab.CAPTURE_REQUEST:
+        if req == oscilloagent.CAPTURE_REQUEST:
             if state["fail"] and index >= 1:
                 state["fail"] = False
-                raise scopelab.TransportError("USB device disconnected during control transfer")
+                raise oscilloagent.TransportError("USB device disconnected during control transfer")
             id16 = struct.unpack_from("<I", hb, 8)[0] & 0xFFFF
             if value == 0 and index == 0:
                 return hb
@@ -709,7 +711,7 @@ def test_unplug_in_the_middle(tmp_path):
         transports.append(tr)
         return tr, info
 
-    scope = scopelab_mcp.Scope(tmp_path / "store", connect=connect, origin="test",
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", connect=connect, origin="test",
                                lock_path=tmp_path / "test.lock")
     r1 = call(scope, "scope_capture", {})
     err = error_payload(r1)
@@ -717,12 +719,12 @@ def test_unplug_in_the_middle(tmp_path):
     store = tmp_path / "store"
     if store.exists():
         assert [p for p in store.iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)] == []
     assert transports[0].closed is True
     r2 = call(scope, "scope_capture", {})
     assert not r2.is_error, r2.content
     assert len([p for p in store.iterdir()
-                if scopelab_mcp.CAPTURE_ID_RE.fullmatch(p.name)]) == 1
+                if oscilloagent_mcp.CAPTURE_ID_RE.fullmatch(p.name)]) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -737,7 +739,7 @@ def test_get_samples_all_chunks_independent_decoding(tmp_path):
     buf = struct.unpack("<3072H", data)
     expected = [buf[(250 + i) % 3072] for i in range(3072)]
     assert expected == samples
-    scope = scopelab_mcp.Scope(tmp_path / "store", origin="test",
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", origin="test",
                                lock_path=tmp_path / "test.lock")
 
     # Full chunk gap marks: physical 1023, 2047, 3071 -> chronological 773, 1797, 2821
@@ -807,7 +809,7 @@ def test_get_samples_partial_and_columns(tmp_path):
     cid = answer["capture_id"]
     buf = struct.unpack("<3072H", data)
     expected = [buf[(100 + i) % 3072] for i in range(2048)]
-    scope = scopelab_mcp.Scope(tmp_path / "store", origin="test",
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", origin="test",
                                lock_path=tmp_path / "test.lock")
 
     doc = call(scope, "scope_get_samples",
@@ -836,7 +838,7 @@ def test_get_samples_partial_and_columns(tmp_path):
     _s2, answer2, _hb2, _d2, _r2 = capture_once(
         tmp_path / "slow", capture_id=0x00020003, rcc_cfgr=0)
     cid2 = answer2["capture_id"]
-    scope2 = scopelab_mcp.Scope(tmp_path / "slow" / "store", origin="test",
+    scope2 = oscilloagent_mcp.Scope(tmp_path / "slow" / "store", origin="test",
                                 lock_path=tmp_path / "test.lock")
     slow = call(scope2, "scope_get_samples",
                 {"capture_id": cid2, "start": 0, "count": 5,
@@ -854,7 +856,7 @@ def test_scope_measure_stored_capture(tmp_path):
     def no_connect(**kw):
         raise AssertionError("connect must not be called")
 
-    reader = scopelab_mcp.Scope(tmp_path / "store", connect=no_connect, origin="test",
+    reader = oscilloagent_mcp.Scope(tmp_path / "store", connect=no_connect, origin="test",
                                 lock_path=tmp_path / "test.lock")
     res = call(reader, "scope_measure", {"capture_id": cid})
     assert not res.is_error, res.content
@@ -916,7 +918,7 @@ def test_parallel_calls_do_not_overlap(tmp_path):
     scope = make_scope(tmp_path, responder)
 
     async def go():
-        async with Client(scopelab_mcp.build_server(scope)) as client:
+        async with Client(oscilloagent_mcp.build_server(scope)) as client:
             return await asyncio.gather(*[
                 client.call_tool("scope_status", {}) for _ in range(3)])
 
@@ -935,7 +937,7 @@ def test_lock_path_independent_of_env_and_store(tmp_path, monkeypatch):
         else:
             monkeypatch.setenv("XDG_RUNTIME_DIR", env_value)
         for store in (tmp_path / "store-a", tmp_path / "store-b"):
-            scope = scopelab_mcp.Scope(store, connect=lambda: None, origin="test")
+            scope = oscilloagent_mcp.Scope(store, connect=lambda: None, origin="test")
             paths.append(scope._lock_path())
     assert len(set(paths)) == 1
     path = paths[0]
@@ -954,11 +956,11 @@ def test_cross_process_busy_reduced_env_different_stores(tmp_path, monkeypatch):
     holder = (
         "import sys\n"
         "sys.path.insert(0, sys.argv[1])\n"
-        "import scopelab_mcp, scopelab\n"
+        "import oscilloagent_mcp, oscilloagent\n"
         "from pathlib import Path\n"
-        "scopelab.default_lock_path = lambda: Path(sys.argv[2])\n"
+        "oscilloagent.default_lock_path = lambda: Path(sys.argv[2])\n"
         "def fake_connect(**kw): raise AssertionError('no device')\n"
-        "scope = scopelab_mcp.Scope(sys.argv[3], connect=fake_connect, origin='test')\n"
+        "scope = oscilloagent_mcp.Scope(sys.argv[3], connect=fake_connect, origin='test')\n"
         "with scope._locks():\n"
         "    print('locked', flush=True)\n"
         "    sys.stdin.read()\n"
@@ -972,7 +974,7 @@ def test_cross_process_busy_reduced_env_different_stores(tmp_path, monkeypatch):
         text=True, env=env)
     try:
         assert proc.stdout.readline().strip() == "locked", proc.stderr.read()
-        monkeypatch.setattr(scopelab, "default_lock_path", lambda: lock_path)
+        monkeypatch.setattr(oscilloagent, "default_lock_path", lambda: lock_path)
         status_bytes = st.make_status(capture_state=2, capture_id=0x10001)
         scope = make_scope(tmp_path / "b", status_only_responder(status_bytes),
                            lock_path=None, busy_timeout=0.1)
@@ -1034,17 +1036,17 @@ def test_mcp_blocked_by_cli_lock(tmp_path):
     holder = (
         "import sys\n"
         "sys.path.insert(0, sys.argv[1])\n"
-        "import scopelab\n"
+        "import oscilloagent\n"
         "from pathlib import Path\n"
-        "scopelab.default_lock_path = lambda: Path(sys.argv[2])\n"
+        "oscilloagent.default_lock_path = lambda: Path(sys.argv[2])\n"
         "class T:\n"
         "    def close(self): pass\n"
         "def fake_connect(**kw):\n"
         "    print('opened', flush=True)\n"
         "    sys.stdin.read()\n"
-        "    return T(), scopelab.parse_info(b'SCLP' + bytes(60))\n"
-        "scopelab.connect_device = fake_connect\n"
-        "sys.exit(scopelab.main(['info']))\n"
+        "    return T(), oscilloagent.parse_info(b'SCLP' + bytes(60))\n"
+        "oscilloagent.connect_device = fake_connect\n"
+        "sys.exit(oscilloagent.main(['info']))\n"
     )
     proc = subprocess.Popen(
         [sys.executable, "-B", "-c", holder, str(HOST_DIR), str(lock_path)],
@@ -1075,10 +1077,10 @@ def test_mcp_blocked_by_cli_lock(tmp_path):
 # 10. statistics
 
 def test_statistics_edges_direction_gaps_flat():
-    header = scopelab.parse_header(st.make_header())
+    header = oscilloagent.parse_header(st.make_header())
     timing = {"sample_period_ns": 1000.0}
     adc = [3000] * 10 + [1000] * 10 + [3000] * 10 + [1000] * 10
-    stats = scopelab_mcp.compute_statistics(header, adc, timing, [])
+    stats = oscilloagent_mcp.compute_statistics(header, adc, timing, [])
     edges = stats["edges"]
     assert edges is not None
     assert edges["voltage_rising_count"] == 2   # counts fall => voltage rises
@@ -1096,33 +1098,33 @@ def test_statistics_edges_direction_gaps_flat():
     assert stats["count_at_0"] == 0 and stats["count_at_4095"] == 0
 
     # interval 10 -> 20 crosses gap after 15 and is excluded
-    stats2 = scopelab_mcp.compute_statistics(header, adc, timing, [15])
+    stats2 = oscilloagent_mcp.compute_statistics(header, adc, timing, [15])
     assert stats2["edges"]["interval_between_edges"]["min_samples"] == 10
     assert stats2["edges"]["voltage_rising_count"] == 2
     # gap after 5 is before the first edge: no interval crosses it
-    stats3 = scopelab_mcp.compute_statistics(header, adc, timing, [5])
+    stats3 = oscilloagent_mcp.compute_statistics(header, adc, timing, [5])
     assert stats3["edges"]["interval_between_edges"]["min_samples"] == 10
     # gaps blocking both intervals -> null
-    stats4 = scopelab_mcp.compute_statistics(header, adc, timing, [15, 25])
+    stats4 = oscilloagent_mcp.compute_statistics(header, adc, timing, [15, 25])
     assert stats4["edges"]["interval_between_edges"] is None
     # no period -> us fields null
-    stats5 = scopelab_mcp.compute_statistics(header, adc, {"sample_period_ns": None}, [])
+    stats5 = oscilloagent_mcp.compute_statistics(header, adc, {"sample_period_ns": None}, [])
     assert stats5["edges"]["interval_between_edges"]["min_us"] is None
 
-    flat = scopelab_mcp.compute_statistics(header, [2048] * 100, timing, [])
+    flat = oscilloagent_mcp.compute_statistics(header, [2048] * 100, timing, [])
     assert flat["edges"] is None
     assert flat["edges_reason"]
-    clip = scopelab_mcp.compute_statistics(header, [0] * 5 + [4095] * 5, timing, [])
+    clip = oscilloagent_mcp.compute_statistics(header, [0] * 5 + [4095] * 5, timing, [])
     assert clip["count_at_0"] == 5 and clip["count_at_4095"] == 5
     assert clip["edges"]["voltage_falling_count"] == 1
     assert clip["edges"]["first_edges"] == [[5, "falling"]]
 
 
 def test_statistics_more_than_100_edges():
-    header = scopelab.parse_header(st.make_header())
+    header = oscilloagent.parse_header(st.make_header())
     timing = {"sample_period_ns": 1000.0}
     adc = [3000, 1000] * 200
-    stats = scopelab_mcp.compute_statistics(header, adc, timing, [])
+    stats = oscilloagent_mcp.compute_statistics(header, adc, timing, [])
     edges = stats["edges"]
     assert edges["voltage_rising_count"] == 200
     assert edges["voltage_falling_count"] == 199
@@ -1190,7 +1192,7 @@ def test_stdio_subprocess_only_jsonrpc(tmp_path):
             assert msg.get("jsonrpc") == "2.0"
             messages.append(msg)
         init_resp = next(m for m in messages if m.get("id") == 1)
-        assert "ScopeLab" in init_resp["result"]["instructions"][:512]
+        assert "OscilloAgent" in init_resp["result"]["instructions"][:512]
         tools_resp = next(m for m in messages if m.get("id") == 2)
         names = {t["name"] for t in tools_resp["result"]["tools"]}
         assert names == TOOL_NAMES
@@ -1296,7 +1298,7 @@ def test_render_failure_still_saves(tmp_path, monkeypatch, exc_type):
     def boom(*args, **kwargs):
         raise exc_type("render failed")
 
-    monkeypatch.setattr(scopelab, "save_png", boom)
+    monkeypatch.setattr(oscilloagent, "save_png", boom)
     res = call(scope, "scope_capture", {})
     assert not res.is_error, res.content
     answer = res.structured_content
@@ -1344,15 +1346,15 @@ def test_png_read_oserror_still_returns_capture(tmp_path, monkeypatch):
 # 13. root refused
 
 def test_root_refused(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(scopelab_mcp.os, "geteuid", lambda: 0)
-    rc = scopelab_mcp.main(["--store", str(tmp_path / "store")])
+    monkeypatch.setattr(oscilloagent_mcp.os, "geteuid", lambda: 0)
+    rc = oscilloagent_mcp.main(["--store", str(tmp_path / "store")])
     assert rc != 0
     captured = capsys.readouterr()
     assert "root" in captured.err.lower()
 
 
 def test_os_error_inside_session_is_not_a_store_error(tmp_path):
-    scope = scopelab_mcp.Scope(tmp_path / "store", connect=lambda: None, origin="test",
+    scope = oscilloagent_mcp.Scope(tmp_path / "store", connect=lambda: None, origin="test",
                           lock_path=tmp_path / "lock")
     with pytest.raises(OSError, match="inside"):
         with scope._locks():

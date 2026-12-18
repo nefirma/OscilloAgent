@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""ScopeLab: back up, flash and restore the DSO201 LIB and APP regions over DFU.
+"""OscilloAgent: back up, flash and restore the DSO201 LIB and APP regions over DFU.
 
 usage:
-  scopelab_flash.py backup
-  scopelab_flash.py flash IMAGE.dfu
-  scopelab_flash.py restore BACKUP_DIR
+  oscilloagent_flash.py backup
+  oscilloagent_flash.py flash IMAGE.dfu
+  oscilloagent_flash.py restore BACKUP_DIR
 
 Only the LIB and APP regions 0x08004000..0x0801F000 are ever written (APP and
 LIB of different versions do not work together). The bootloader and the
-settings region are never written. flash writes only the verified ScopeLab
+settings region are never written. flash writes only the verified OscilloAgent
 0.4.0 LIB+APP image. Before any write the tool requires exactly one DFU
 device, the DSO201 flash layout and a known bootloader, and saves a verified
 backup of the current flash. No mass erase, unprotect or force
@@ -33,11 +33,11 @@ from make_dfu import build as build_dfu  # noqa: E402
 from build_firmware import ACCEPTED, FLASH_DFU  # noqa: E402
 
 # The only images flash accepts: SHA256 of the verified LIB+APP DFU.
-ALLOWED_IMAGES = {ACCEPTED[FLASH_DFU]: "ScopeLab 0.4.0 LIB+APP"}
+ALLOWED_IMAGES = {ACCEPTED[FLASH_DFU]: "OscilloAgent 0.4.0 LIB+APP"}
 # DfuSe layout of the DSO201 bootloader (alt 0): 12 read-only and 116
 # writable 1 KiB pages from 0x08000000.
 FLASH_LAYOUT = "@Internal Flash  /0x08000000/12*001Ka,116*001Kg"
-# SHA256 of the first 12 KiB (bootloader) of the DSO201 on which ScopeLab
+# SHA256 of the first 12 KiB (bootloader) of the DSO201 on which OscilloAgent
 # 0.4.0 was accepted. Other bootloaders are refused: not tested.
 KNOWN_BOOTLOADERS = {
     "bf16d9950e7cf24d0c5b5cbca3e2e0fa5aac7eb579acc266593e8fcc0a01a6eb": "DSO201 bootloader (tested unit)",
@@ -67,7 +67,7 @@ def sha256_hex(data):
 
 
 def dfu_command():
-    return os.environ.get("SCOPELAB_DFU_UTIL", "dfu-util")
+    return os.environ.get("OSCILLOAGENT_DFU_UTIL") or os.environ.get("SCOPELAB_DFU_UTIL") or "dfu-util"
 
 
 def dfu_run(args):
@@ -184,7 +184,7 @@ def parse_dfu_image(path):
 
 
 def backup_root():
-    return Path.home() / ".local" / "share" / "scopelab" / "backups"
+    return Path.home() / ".local" / "share" / "oscilloagent" / "backups"
 
 
 def do_backup(announce=True):
@@ -285,8 +285,8 @@ def cmd_flash(args):
         print(f"FAIL: {args.image}: {exc}")
         return 1
     if image_sha not in ALLOWED_IMAGES:
-        print(f"FAIL: {args.image} (SHA256 {image_sha}) is not the verified ScopeLab 0.4.0 "
-              "LIB+APP image; run ./scopelab build. Nothing written")
+        print(f"FAIL: {args.image} (SHA256 {image_sha}) is not the verified OscilloAgent 0.4.0 "
+              "LIB+APP image; run ./oscilloagent build. Nothing written")
         return 1
     try:
         addr, payload = parse_dfu_image(args.image)
@@ -308,16 +308,16 @@ def cmd_flash(args):
     print("Writing; do not disconnect USB or power off.")
     try:
         write_image(args.image)
-        with tempfile.TemporaryDirectory(prefix="scopelab-readback-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="oscilloagent-readback-") as tmp:
             post = read_flash_retry(Path(tmp) / "post.bin")
     except FlashError as exc:
-        print(f"FAIL: {exc}. Run: scopelab_flash.py restore {backup_dir}")
+        print(f"FAIL: {exc}. Run: oscilloagent_flash.py restore {backup_dir}")
         return 1
     ok, message = compare_flash("flash", pre, post, addr, payload)
     print(message)
     if ok:
         return 0
-    print(f"Run: scopelab_flash.py restore {backup_dir}")
+    print(f"Run: oscilloagent_flash.py restore {backup_dir}")
     return 1
 
 
@@ -332,7 +332,7 @@ def cmd_restore(args):
         if backup[:BOOT_REGION] != pre[:BOOT_REGION]:
             raise FlashError(f"{backup_dir} was not made on this device: bootloader region "
                              "0x08000000..0x08004000 differs; nothing written")
-        with tempfile.TemporaryDirectory(prefix="scopelab-restore-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="oscilloagent-restore-") as tmp:
             tmp = Path(tmp)
             app_slice = backup[WRITE_OFFSET:WRITE_OFFSET + WRITE_SIZE]
             dfu_path = tmp / "restore.dfu"
@@ -366,7 +366,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("backup", help="read the whole flash twice into a backup")
-    p_flash = sub.add_parser("flash", help="flash the verified ScopeLab 0.4.0 LIB+APP image")
+    p_flash = sub.add_parser("flash", help="flash the verified OscilloAgent 0.4.0 LIB+APP image")
     p_flash.add_argument("image")
     p_restore = sub.add_parser("restore", help="restore LIB and APP from a backup")
     p_restore.add_argument("backup_dir")
