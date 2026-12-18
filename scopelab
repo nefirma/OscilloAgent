@@ -45,7 +45,8 @@ J
         cat <<H
 usage: ./scopelab COMMAND
   check            check that the required programs are installed
-  build            download the public sources, apply ScopeLab, build and verify
+  build DIR        build from your dso-firmware sources in DIR and verify
+  build --download same, fetching the pinned sources from GitLab
   backup           back up the whole oscilloscope flash (device in DFU mode)
   flash            back up, then flash the verified 0.4.0 build (device in DFU mode)
   restore DIR      restore the application from a backup made by backup or flash

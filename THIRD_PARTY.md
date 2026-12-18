@@ -1,7 +1,8 @@
 # Third-party components
 
-ScopeLab does not include upstream source files. `./scopelab build` downloads
-them from the public repository and uses them on your computer only.
+ScopeLab does not include upstream source files. `./scopelab build` uses your
+own copy of them (or, with `--download`, fetches them from the public
+repository) on your computer only.
 
 | Component | Source | License | In this repository |
 |---|---|---|---|

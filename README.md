@@ -1,4 +1,4 @@
-# ScopeLab
+# ScopeLab v0.4.0 — Experimental Preview
 
 ScopeLab turns the DSO201 (DSO Nano v1) pocket oscilloscope into an
 instrument that AI agents and scripts can use over USB. Version 0.4.0 adds a
@@ -8,11 +8,28 @@ CLI, a local MCP server for any MCP client and an optional OAuth gateway for
 remote access. Everything runs locally: no server, cloud service or cloud LLM
 is required.
 
+## Status: Experimental Preview
+
+This is the first public release, **v0.4.0 — Experimental Preview**.
+
+- Tested on one DSO201 (DSO Nano v1) with the firmware build that
+  `./scopelab build` reproduces byte for byte; results in `RELEASE_NOTES.md`.
+- The new generic write procedure (`./scopelab flash`, `./scopelab restore`)
+  has **not been tested on a physical device**. The device was flashed during
+  development with the developer's own tools, which perform the same DFU
+  operations but are not part of this repository. `./scopelab backup` (read
+  only): BACKUP_STATUS.
+- Supported platform: Linux on x86_64 with a recent glibc (tested on Arch
+  Linux based CachyOS). Windows and macOS are not supported. Other Linux
+  distributions are expected to work but are not tested.
+- Supported hardware: DSO201 / DSO Nano v1 (STM32F103, 128 KiB flash) with
+  the original bootloader and BenF v3 LIB. Other models are not supported.
+
 ## Quick start (Linux)
 
 ```sh
 ./scopelab check     # what is installed and what is missing
-./scopelab build     # download the public sources, build and verify the firmware
+./scopelab build DIR # build from your copy of the dso-firmware sources and verify
 ./scopelab flash     # back up the oscilloscope, then flash ScopeLab 0.4.0
 ./scopelab info      # show the firmware running on the oscilloscope
 ./scopelab mcp       # MCP client configuration for this checkout
@@ -22,14 +39,22 @@ Read `docs/SAFETY.md` first. `docs/INSTALL.md` explains each step,
 `docs/FLASHING.md` covers DFU mode, backup and restore, `docs/LOCAL_MCP.md`
 connects agents.
 
+Get the firmware sources yourself (`git clone
+https://gitlab.com/dsonano/dso-firmware.git` and check out the commit named in
+`firmware/upstream.json`) or let `./scopelab build --download` fetch that
+commit from GitLab. Nothing is downloaded from the upstream project without
+`--download`. The ARM compiler (GCC, binutils, newlib: free software) is
+downloaded automatically unless you give your own.
+
 ## Why the firmware is built, not downloaded
 
 The firmware is based on the BenF v3 firmware (LGPL-2.1-or-later) from the
 public [dso-firmware](https://gitlab.com/dsonano/dso-firmware) repository. That
 source tree also contains STMicroelectronics library files that carry no
 explicit license. ScopeLab does not redistribute those files, their text, or
-firmware binaries that contain them. Instead `./scopelab build` downloads the
-pinned upstream commit from its public location, checks every file by SHA256,
+firmware binaries that contain them. Instead `./scopelab build` takes the pinned
+upstream commit from a local copy you obtained (or, with `--download`, from its
+public location), checks every file by SHA256,
 applies the ScopeLab changes from `firmware/`, builds, and confirms the result
 is byte-identical to the firmware accepted on the device. See
 `firmware/README.md` and `THIRD_PARTY.md`.

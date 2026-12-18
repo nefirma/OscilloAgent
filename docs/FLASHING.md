@@ -1,5 +1,12 @@
 # Backing up, flashing and restoring the oscilloscope
 
+## Test status
+
+`./scopelab flash` and `./scopelab restore` have **not been tested on a
+physical device**. Their checks are covered by automated tests with a
+simulated `dfu-util` only. `./scopelab backup` (read only): BACKUP_STATUS.
+Use them at your own risk and keep the backup they create.
+
 ## Safety rule
 
 Connect or disconnect the probe, power on, reboot and flash the oscilloscope
@@ -78,10 +85,11 @@ match the pre-write read. On failure it reports FAIL.
 ## Building the firmware
 
 ```sh
-./scopelab build
+./scopelab build DIR          # DIR: your copy of the dso-firmware sources
+./scopelab build --download   # or fetch the pinned commit from GitLab
 ```
 
-The command downloads the pinned public dso-firmware commit, checks every
+The command takes the pinned public dso-firmware commit, checks every
 file by SHA256, applies the ScopeLab changes, builds LIB and APP and writes
 `build/ScopeLab-0.4.0-APP.dfu`. It prints `PASS` only when BIN and DFU are
 byte-identical to the accepted 0.4.0 firmware:

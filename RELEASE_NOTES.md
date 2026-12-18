@@ -1,4 +1,9 @@
-# ScopeLab 0.4.0 release notes
+# ScopeLab v0.4.0 — Experimental Preview
+
+First public release. Experimental: tested on one device; the generic write
+procedure (`./scopelab flash` / `restore`) has not been tested on a physical
+device. Supported: Linux x86_64, DSO201 / DSO Nano v1 with the original
+bootloader and BenF v3 LIB.
 
 ## Features
 
@@ -22,7 +27,7 @@
 - Optional OAuth gateway `host/mcp-gateway/` for remote MCP access through a
   reverse SSH tunnel (off by default; templates and consent page in English).
 - Firmware distribution as changes to the public dso-firmware sources:
-  `./scopelab build` downloads the pinned upstream commit, verifies every file,
+  `./scopelab build DIR` (or `--download`) takes the pinned upstream commit, verifies every file,
   applies the ScopeLab changes and confirms a byte-identical build of the
   accepted firmware. No firmware image and no STMicroelectronics file is
   distributed (see `THIRD_PARTY.md`).

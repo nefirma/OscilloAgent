@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 # ScopeLab: build the ScopeLab firmware from the public upstream sources.
 # Copyright (C) 2026 ScopeLab. Distributed under the terms in COPYING.
-"""Build ScopeLab firmware from the public dso-firmware sources.
+"""Build ScopeLab firmware from the dso-firmware sources.
 
 usage:
-  build_firmware.py [--upstream DIR] [--toolchain DIR] [--out DIR]
+  build_firmware.py SOURCE_DIR [--toolchain DIR] [--out DIR]
+  build_firmware.py --download [--toolchain DIR] [--out DIR]
   build_firmware.py --check-dfu FILE     exit 0 only for the accepted 0.4.0 DFU
 
-Steps: download the pinned compiler once (Arch Linux Archive packages, checked
-by SHA256) unless --toolchain is given, download the pinned upstream source archive (or use --upstream, a
-checkout of the same commit), check every upstream file against its SHA256,
-apply the ScopeLab changes, check every changed file against its SHA256,
-build LIB and APP with arm-none-eabi-gcc, write the APP DFU image and compare
-BIN and DFU with the accepted 0.4.0 hashes.
+SOURCE_DIR is a local copy of the dso-firmware sources at the pinned commit
+(firmware/upstream.json), obtained by you, for example with git clone.
+--download fetches the same commit from its public GitLab location instead.
+Nothing is downloaded from the upstream project without --download.
 
-Exit: 0 accepted build, 1 error, 3 built but differs from the accepted build.
+Steps: unless --toolchain is given, download the pinned compiler once (GCC,
+binutils, newlib packages from the Arch Linux Archive, checked by SHA256);
+check every upstream file against its SHA256, apply the ScopeLab changes,
+check every changed file, build LIB and APP, write the APP DFU image and
+compare BIN and DFU with the accepted 0.4.0 hashes.
+
+Exit: 0 accepted build, 1 error, 2 no source given, 3 built but differs from
+the accepted build.
 """
 import argparse
 import hashlib
@@ -77,7 +83,7 @@ def fetch_upstream(upstream, work):
             with urllib.request.urlopen(url, timeout=120) as resp:
                 data = resp.read()
         except OSError as exc:
-            raise BuildError(f"download failed: {exc}. Check the network or use --upstream DIR")
+            raise BuildError(f"download failed: {exc}. Check the network or give a local source directory")
         archive.write_bytes(data)
     else:
         log(f"Using cached upstream archive {archive}")
@@ -267,7 +273,10 @@ def build(tree, env):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--upstream", help="local checkout of the pinned upstream commit (no download)")
+    ap.add_argument("source", nargs="?", help="local dso-firmware sources at the pinned commit")
+    ap.add_argument("--upstream", dest="source_opt", help=argparse.SUPPRESS)
+    ap.add_argument("--download", action="store_true",
+                    help="download the pinned upstream sources from GitLab")
     ap.add_argument("--toolchain", default=os.environ.get("SCOPELAB_TOOLCHAIN"),
                     help="use this toolchain root (contains bin/arm-none-eabi-gcc) instead of "
                          "downloading the pinned compiler")
@@ -285,13 +294,23 @@ def main(argv=None):
             return 0
         print(f"DIFFERENT: {args.check_dfu} SHA256 {got} is not the accepted ScopeLab 0.4.0 DFU")
         return 3
+    source = args.source or args.source_opt
+    if bool(source) == bool(args.download):
+        commit = load_json("upstream.json")["commit"]
+        print("Give either a local source directory or --download.\n"
+              "Get the sources yourself, for example:\n"
+              "  git clone https://gitlab.com/dsonano/dso-firmware.git\n"
+              f"  git -C dso-firmware checkout {commit}\n"
+              "  ./scopelab build dso-firmware\n"
+              "or let ScopeLab fetch the same commit: ./scopelab build --download")
+        return 2
     out = Path(args.out)
     upstream = load_json("upstream.json")
     try:
         env = find_toolchain(args.toolchain)
         with tempfile.TemporaryDirectory(prefix="scopelab-build-") as tmp:
             tmp = Path(tmp)
-            src_dir = Path(args.upstream) if args.upstream else fetch_upstream(upstream, tmp)
+            src_dir = Path(source) if source else fetch_upstream(upstream, tmp)
             tree = tmp / "tree"
             copy_upstream(src_dir, upstream, tree)
             prepare_tree(tree)

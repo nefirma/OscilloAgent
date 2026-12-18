@@ -10,19 +10,29 @@ missing.
 - For the optional OAuth gateway only: Node.js with `node:sqlite` support.
 - A udev rule for USB access to the oscilloscope.
 
-Debian/Ubuntu: `sudo apt install python3 make zstd dfu-util`, then install
+Debian/Ubuntu: `sudo apt install python3 make zstd dfu-util git`, then install
 `uv` from <https://docs.astral.sh/uv/>.
-Arch Linux: `sudo pacman -S python make zstd dfu-util uv`.
+Arch Linux: `sudo pacman -S python make zstd dfu-util uv git`.
 
 ## Firmware build
 
-`./scopelab build` downloads everything it needs on first use and keeps it in
-`~/.local/share/scopelab` and `~/.cache/scopelab`:
+Get the firmware sources (commit in `firmware/upstream.json`):
 
-- the ARM compiler the accepted firmware was built with (arm-none-eabi-gcc
-  16.2.0, binutils 2.47, newlib 4.6.0.20260123): three Arch Linux packages
-  from the Arch Linux Archive, each checked by SHA256 (about 100 MB);
-- the pinned dso-firmware sources from GitLab, each file checked by SHA256.
+```sh
+git clone https://gitlab.com/dsonano/dso-firmware.git
+git -C dso-firmware checkout 27c16b6777d2dfe9778c2a22eae7f26f4e8efc2a
+./scopelab build dso-firmware
+```
+
+`./scopelab build --download` fetches the same commit from GitLab instead.
+Without `--download` nothing is downloaded from the upstream project. Every
+upstream file is checked by SHA256 in both cases.
+
+On first use the build downloads the ARM compiler the accepted firmware was
+built with (arm-none-eabi-gcc 16.2.0, binutils 2.47, newlib 4.6.0.20260123):
+three free-software packages from the Arch Linux Archive, each checked by
+SHA256 (about 100 MB), kept in `~/.local/share/scopelab`. To use your own
+compiler instead, pass `--toolchain DIR` (below).
 
 The build prints `PASS` only when the result is byte-identical to the
 accepted firmware. To use another compiler, pass `--toolchain DIR` or set
